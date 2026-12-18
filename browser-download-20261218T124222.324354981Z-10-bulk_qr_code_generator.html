@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bulk QR Code Generator</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- QRCode.js for client-side QR code generation -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- JSZip for client-side ZIP creation -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    /* Accessible focus ring enhancement */
+    :focus-visible {
+      outline: 2px solid #4f46e5;
+      outline-offset: 2px;
+    }
+
+    /* Smooth card transitions */
+    .qr-card {
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .qr-card:hover {
+      transform: translateY(-2px);
+    }
+
+    /* Ensure generated QR canvas/img stays crisp and responsive inside cards */
+    .qr-preview-box img,
+    .qr-preview-box canvas {
+      display: block;
+      margin: 0 auto;
+      max-width: 100%;
+      height: auto !important;
+      image-rendering: pixelated;
+    }
+
+    /* Print Stylesheet for clean sticker/sheet printing */
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #print-area {
+        display: block !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      #qr-grid {
+        display: grid !important;
+        grid-template-columns: repeat(3, 1fr) !important;
+        gap: 16px !important;
+      }
+      .qr-card {
+        border: 1px solid #d1d5db !important;
+        box-shadow: none !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        padding: 12px !important;
+        transform: none !important;
+      }
+      .qr-card-actions {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container (No alert()/confirm() used) -->
+  <div id="toast-container" class="no-print fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0" aria-live="polite"></div>
+
+  <!-- Header -->
+  <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <!-- Inline SVG QR Icon -->
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+            <path d="M14 14h3v3h-3z"></path>
+            <path d="M17 17h4v4h-4z"></path>
+            <path d="M14 20h3"></path>
+            <path d="M20 14h1"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-slate-900 tracking-tight">Bulk QR Code Generator</h1>
+          <p class="text-xs text-slate-500">100% browser-based &bull; Local processing &bull; No sign-up required</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <button type="button" id="btn-sample" class="px-3 py-2 text-xs sm:text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition cursor-pointer">
+          Load Sample Data
+        </button>
+        <button type="button" id="btn-clear-all" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition cursor-pointer">
+          Clear / Reset
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+    <!-- Top Control Panel: Input + Shared Options -->
+    <div class="no-print grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- Left: Data Input Card -->
+      <section class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+          <label for="bulk-input" class="text-sm font-semibold text-slate-900">
+            1. Paste URLs / Text or Upload CSV / TXT
+          </label>
+          <div class="flex items-center gap-2">
+            <label for="file-upload" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer transition border border-slate-200">
+              <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+              </svg>
+              Upload CSV / TXT
+            </label>
+            <input id="file-upload" type="file" accept=".csv,.txt,text/csv,text/plain" class="sr-only">
+          </div>
+        </div>
+
+        <p class="text-xs text-slate-500 mb-2">
+          Enter one item per line. Optional format: <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">label,https://example.com</code> or <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">https://example.com</code>
+        </p>
+
+        <textarea
+          id="bulk-input"
+          rows="8"
+          spellcheck="false"
+          placeholder="Example:
+Company Website,https://example.com
+WiFi Guest,WIFI:T:WPA;S:OfficeGuest;P:Welcome2026;;
+https://github.com"
+          class="w-full flex-1 rounded-xl border border-slate-300 p-3 text-sm font-mono text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition resize-y min-h-[180px]"
+        ></textarea>
+
+        <!-- Live Validation & Count Preview -->
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div id="validation-summary" class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-medium">
+              0 valid items
+            </span>
+          </div>
+          <span id="file-name-badge" class="hidden text-indigo-600 font-medium truncate max-w-[200px]"></span>
+        </div>
+      </section>
+
+      <!-- Right: Shared Options Card -->
+      <section class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900 mb-4">2. Shared QR Code Options</h2>
+
+          <div class="space-y-4">
+            <!-- Size -->
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="opt-size" class="text-xs font-medium text-slate-700">Export Size (pixels)</label>
+                <span id="opt-size-val" class="text-xs font-semibold text-indigo-600">256 × 256 px</span>
+              </div>
+              <input id="opt-size" type="range" min="128" max="1024" step="64" value="256" class="w-full accent-indigo-600 cursor-pointer">
+              <div class="flex justify-between text-[11px] text-slate-400 mt-0.5">
+                <span>128px</span>
+                <span>512px</span>
+                <span>1024px</span>
+              </div>
+            </div>
+
+            <!-- Colours -->
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="opt-fg" class="block text-xs font-medium text-slate-700 mb-1">Foreground Colour</label>
+                <div class="flex items-center gap-2 border border-slate-300 rounded-lg p-1.5 bg-slate-50">
+                  <input id="opt-fg" type="color" value="#111827" class="w-7 h-7 rounded cursor-pointer border-0 bg-transparent p-0">
+                  <input id="opt-fg-hex" type="text" value="#111827" maxlength="7" aria-label="Foreground hex color" class="w-full text-xs font-mono bg-transparent text-slate-800 uppercase focus:outline-none">
+                </div>
+              </div>
+              <div>
+                <label for="opt-bg" class="block text-xs font-medium text-slate-700 mb-1">Background Colour</label>
+                <div class="flex items-center gap-2 border border-slate-300 rounded-lg p-1.5 bg-slate-50">
+                  <input id="opt-bg" type="color" value="#FFFFFF" class="w-7 h-7 rounded cursor-pointer border-0 bg-transparent p-0">
+                  <input id="opt-bg-hex" type="text" value="#FFFFFF" maxlength="7" aria-label="Background hex color" class="w-full text-xs font-mono bg-transparent text-slate-800 uppercase focus:outline-none">
+                </div>
+              </div>
+            </div>
+
+            <!-- Error Correction -->
+            <div>
+              <label for="opt-ecc" class="block text-xs font-medium text-slate-700 mb-1">Error Correction Level</label>
+              <select id="opt-ecc" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition cursor-pointer">
+                <option value="L">L — Low (7% recovery, simplest pattern)</option>
+                <option value="M" selected>M — Medium (15% recovery, recommended)</option>
+                <option value="Q">Q — Quartile (25% recovery)</option>
+                <option value="H">H — High (30% recovery, best for printing)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Generate Button & Progress Bar -->
+        <div class="mt-6 pt-4 border-t border-slate-100 space-y-3">
+          <button
+            type="button"
+            id="btn-generate"
+            class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold text-sm rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+            </svg>
+            <span>Generate QR Codes</span>
+          </button>
+
+          <!-- Progress Container -->
+          <div id="progress-wrapper" class="hidden space-y-1.5" role="status" aria-live="polite">
+            <div class="flex justify-between text-xs text-slate-600 font-medium">
+              <span id="progress-label">Generating...</span>
+              <span id="progress-pct">0%</span>
+            </div>
+            <div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+              <div id="progress-bar" class="bg-indigo-600 h-2 rounded-full transition-all duration-150" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Action Bar (Shown when QR codes exist) -->
+    <section id="results-toolbar" class="no-print hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 font-bold text-xs" id="generated-count-badge">0</span>
+        <span class="text-sm font-semibold text-slate-800">QR Codes Ready</span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id="btn-print"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition cursor-pointer"
+        >
+          <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z"></path>
+          </svg>
+          Print Sheet
+        </button>
+
+        <button
+          type="button"
+          id="btn-download-zip"
+          class="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm transition cursor-pointer disabled:opacity-50"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+          </svg>
+          <span id="btn-zip-label">Download All (ZIP)</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Generated QR Grid -->
+    <section id="print-area" aria-label="Generated QR Codes">
+      <!-- Empty State -->
+      <div id="empty-state" class="no-print bg-white rounded-2xl border-2 border-dashed border-slate-200 p-10 text-center">
+        <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+            <path d="M14 14h3v3h-3zM17 17h4v4h-4z"></path>
+          </svg>
+        </div>
+        <h3 class="text-sm font-semibold text-slate-800">No QR codes generated yet</h3>
+        <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+          Paste URLs or text above, upload a CSV/TXT file, or click <strong>Load Sample Data</strong> to get started.
+        </p>
+      </div>
+
+      <!-- Responsive Grid -->
+      <div id="qr-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+    </section>
+
+    <!-- Short "How to use" Section -->
+    <section class="no-print bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 mt-4">
+      <h2 class="text-sm font-bold text-slate-900 mb-3">How to use</h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-600 leading-relaxed">
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+          <p class="font-semibold text-slate-800 mb-1">1. Add your list</p>
+          <p>Paste one URL or text per line, or upload a local <code>.csv</code> / <code>.txt</code> file. To include a custom label and filename, use <code>Label,URL or text</code> per line.</p>
+        </div>
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+          <p class="font-semibold text-slate-800 mb-1">2. Customize &amp; generate</p>
+          <p>Choose your shared export size, foreground/background colours, and error correction level, then click <strong>Generate QR Codes</strong>. Remove any unwanted card individually.</p>
+        </div>
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+          <p class="font-semibold text-slate-800 mb-1">3. Export or print</p>
+          <p>Download any single QR code as a PNG, bundle every code into a single ZIP file with <strong>Download All (ZIP)</strong>, or print a clean grid sheet with <strong>Print Sheet</strong>.</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="no-print py-6 text-center text-xs text-slate-400">
+    All QR codes are generated locally in your browser. No data ever leaves your device.
+  </footer>
+
+  <!-- Hidden container used purely for rendering high-res QR canvases safely -->
+  <div id="qr-scratchpad" class="hidden" aria-hidden="true"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // State & DOM References
+      // ============================================================
+      let generatedItems = []; // Array of { id, label, content, dataUrl, filename }
+      let isGenerating = false;
+      let idCounter = 1;
+
+      const el = {
+        input: document.getElementById('bulk-input'),
+        fileUpload: document.getElementById('file-upload'),
+        fileNameBadge: document.getElementById('file-name-badge'),
+        validationSummary: document.getElementById('validation-summary'),
+        optSize: document.getElementById('opt-size'),
+        optSizeVal: document.getElementById('opt-size-val'),
+        optFg: document.getElementById('opt-fg'),
+        optFgHex: document.getElementById('opt-fg-hex'),
+        optBg: document.getElementById('opt-bg'),
+        optBgHex: document.getElementById('opt-bg-hex'),
+        optEcc: document.getElementById('opt-ecc'),
+        btnSample: document.getElementById('btn-sample'),
+        btnClearAll: document.getElementById('btn-clear-all'),
+        btnGenerate: document.getElementById('btn-generate'),
+        progressWrapper: document.getElementById('progress-wrapper'),
+        progressLabel: document.getElementById('progress-label'),
+        progressPct: document.getElementById('progress-pct'),
+        progressBar: document.getElementById('progress-bar'),
+        resultsToolbar: document.getElementById('results-toolbar'),
+        generatedCountBadge: document.getElementById('generated-count-badge'),
+        btnPrint: document.getElementById('btn-print'),
+        btnDownloadZip: document.getElementById('btn-download-zip'),
+        btnZipLabel: document.getElementById('btn-zip-label'),
+        emptyState: document.getElementById('empty-state'),
+        qrGrid: document.getElementById('qr-grid'),
+        scratchpad: document.getElementById('qr-scratchpad'),
+        toastContainer: document.getElementById('toast-container')
+      };
+
+      // ============================================================
+      // Toast Notification Helper (Replaces alert/confirm)
+      // ============================================================
+      function showToast(message, type = 'info') {
+        const colors = {
+          info: 'bg-slate-900 text-white border-slate-800',
+          success: 'bg-emerald-700 text-white border-emerald-600',
+          error: 'bg-rose-700 text-white border-rose-600',
+          warning: 'bg-amber-600 text-white border-amber-500'
+        };
+        const toast = document.createElement('div');
+        toast.className = `pointer-events-auto rounded-xl px-4 py-3 text-xs sm:text-sm font-medium shadow-lg border transition-all duration-200 flex items-center justify-between gap-3 ${colors[type] || colors.info}`;
+        toast.setAttribute('role', 'alert');
+        toast.textContent = message;
+
+        el.toastContainer.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          toast.style.transform = 'translateY(8px)';
+          setTimeout(() => toast.remove(), 220);
+        }, 3500);
+      }
+
+      // ============================================================
+      // Parsing & Validation Logic
+      // ============================================================
+      function sanitizeFilename(name, fallback) {
+        const cleaned = String(name || '')
+          .trim()
+          .replace(/[<>:"/\\|?*\x00-\x1F]/g, '')
+          .replace(/\s+/g, '_')
+          .slice(0, 60);
+        return cleaned || fallback;
+      }
+
+      function parseInputLines(rawText) {
+        const lines = rawText.split(/\r?\n/);
+        const valid = [];
+        let emptyCount = 0;
+        let warningCount = 0;
+
+        lines.forEach((rawLine, index) => {
+          const line = rawLine.trim();
+          if (!line) {
+            emptyCount++;
+            return;
+          }
+
+          let label = '';
+          let content = line;
+
+          // Support optional "label,value" format while preserving commas inside URLs/text after the first comma
+          const commaIdx = line.indexOf(',');
+          if (commaIdx > 0) {
+            const possibleLabel = line.slice(0, commaIdx).trim().replace(/^"|"$/g, '');
+            const possibleValue = line.slice(commaIdx + 1).trim().replace(/^"|"$/g, '');
+
+            // Skip common CSV header rows automatically
+            if (index === 0 && /^label|name|title$/i.test(possibleLabel) && /^url|link|text|data|content$/i.test(possibleValue)) {
+              return;
+            }
+
+            if (possibleValue.length > 0) {
+              label = possibleLabel;
+              content = possibleValue;
+            }
+          }
+
+          // Check QR code approximate byte limit (safely warn if > 2000 chars)
+          const tooLong = content.length > 2000;
+          if (tooLong) warningCount++;
+
+          valid.push({
+            label: label || `QR ${valid.length + 1}`,
+            hasCustomLabel: Boolean(label),
+            content,
+            tooLong
+          });
+        });
+
+        return { valid, emptyCount, warningCount };
+      }
+
+      function updateValidationPreview() {
+        const { valid, warningCount } = parseInputLines(el.input.value);
+        const parts = [];
+
+        if (valid.length === 0) {
+          parts.push(`<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-medium">0 valid items</span>`);
+        } else {
+          parts.push(`<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">${valid.length} valid item${valid.length === 1 ? '' : 's'} ready</span>`);
+        }
+
+        if (warningCount > 0) {
+          parts.push(`<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-medium">${warningCount} very long line(s) (&gt;2000 chars)</span>`);
+        }
+
+        el.validationSummary.innerHTML = parts.join('');
+      }
+
+      // ============================================================
+      // Color & Size Controls Sync
+      // ============================================================
+      el.optSize.addEventListener('input', () => {
+        const v = el.optSize.value;
+        el.optSizeVal.textContent = `${v} × ${v} px`;
+      });
+
+      function syncColorInput(picker, hexInput) {
+        picker.addEventListener('input', () => {
+          hexInput.value = picker.value.toUpperCase();
+        });
+        hexInput.addEventListener('input', () => {
+          const val = hexInput.value.trim();
+          if (/^#[0-9A-Fa-f]{6}$/.test(val)) {
+            picker.value = val;
+          }
+        });
+      }
+      syncColorInput(el.optFg, el.optFgHex);
+      syncColorInput(el.optBg, el.optBgHex);
+
+      // ============================================================
+      // File Upload (CSV / TXT) — Processed Locally
+      // ============================================================
+      el.fileUpload.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            el.input.value = String(reader.result || '');
+            el.fileNameBadge.textContent = `Loaded: ${file.name}`;
+            el.fileNameBadge.classList.remove('hidden');
+            updateValidationPreview();
+            showToast(`Loaded "${file.name}" locally.`, 'success');
+          } catch (err) {
+            showToast('Could not read file contents.', 'error');
+          }
+        };
+        reader.onerror = () => {
+          showToast('Error reading the selected file.', 'error');
+        };
+        reader.readAsText(file);
+        // Reset input so same file can be re-uploaded if edited
+        e.target.value = '';
+      });
+
+      el.input.addEventListener('input', updateValidationPreview);
+
+      // ============================================================
+      // Sample Data & Clear / Reset
+      // ============================================================
+      el.btnSample.addEventListener('click', () => {
+        el.input.value = [
+          'label,url',
+          'OpenAI Docs,https://platform.openai.com',
+          'GitHub Home,https://github.com',
+          'Tailwind CSS,https://tailwindcss.com',
+          'Guest WiFi,WIFI:T:WPA;S:StudioGuest;P:Welcome2026;;',
+          'Support Email,mailto:support@example.com',
+          'https://developer.mozilla.org'
+        ].join('\n');
+        el.fileNameBadge.classList.add('hidden');
+        updateValidationPreview();
+        showToast('Sample data loaded. Click "Generate QR Codes".', 'info');
+      });
+
+      el.btnClearAll.addEventListener('click', () => {
+        el.input.value = '';
+        el.fileNameBadge.classList.add('hidden');
+        generatedItems = [];
+        el.qrGrid.innerHTML = '';
+        el.emptyState.classList.remove('hidden');
+        el.resultsToolbar.classList.add('hidden');
+        el.progressWrapper.classList.add('hidden');
+        updateValidationPreview();
+        showToast('Cleared all items and results.', 'info');
+      });
+
+      // ============================================================
+      // QR Code Generation (Async Chunked for Large Lists)
+      // ============================================================
+      function getEccLevel(val) {
+        const map = {
+          L: QRCode.CorrectLevel.L,
+          M: QRCode.CorrectLevel.M,
+          Q: QRCode.CorrectLevel.Q,
+          H: QRCode.CorrectLevel.H
+        };
+        return map[val] ?? QRCode.CorrectLevel.M;
+      }
+
+      function renderSingleQrDataUrl(text, size, fg, bg, eccLevel) {
+        return new Promise((resolve, reject) => {
+          try {
+            el.scratchpad.innerHTML = '';
+            const temp = document.createElement('div');
+            el.scratchpad.appendChild(temp);
+
+            // Generate using QRCode.js
+            new QRCode(temp, {
+              text,
+              width: size,
+              height: size,
+              colorDark: fg,
+              colorLight: bg,
+              correctLevel: eccLevel
+            });
+
+            // Grab canvas immediately if available, else wait briefly for img
+            const canvas = temp.querySelector('canvas');
+            if (canvas) {
+              // Add subtle quiet-zone padding so scanners always read cleanly
+              const pad = Math.max(12, Math.round(size * 0.06));
+              const paddedCanvas = document.createElement('canvas');
+              paddedCanvas.width = size + pad * 2;
+              paddedCanvas.height = size + pad * 2;
+              const ctx = paddedCanvas.getContext('2d');
+              ctx.fillStyle = bg;
+              ctx.fillRect(0, 0, paddedCanvas.width, paddedCanvas.height);
+              ctx.drawImage(canvas, pad, pad, size, size);
+              resolve(paddedCanvas.toDataURL('image/png'));
+              return;
+            }
+
+            const img = temp.querySelector('img');
+            if (img && img.src) {
+              resolve(img.src);
+            } else {
+              reject(new Error('QR canvas not generated.'));
+            }
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      function setProgress(current, total, label) {
+        const pct = total > 0 ? Math.round((current / total) * 100) : 0;
+        el.progressWrapper.classList.remove('hidden');
+        el.progressLabel.textContent = label;
+        el.progressPct.textContent = `${pct}%`;
+        el.progressBar.style.width = `${pct}%`;
+      }
+
+      function updateToolbarAndEmptyState() {
+        const count = generatedItems.length;
+        el.generatedCountBadge.textContent = count;
+        if (count > 0) {
+          el.emptyState.classList.add('hidden');
+          el.resultsToolbar.classList.remove('hidden');
+        } else {
+          el.emptyState.classList.remove('hidden');
+          el.resultsToolbar.classList.add('hidden');
+        }
+      }
+
+      function triggerDownload(dataUrlOrBlobUrl, filename) {
+        const link = document.createElement('a');
+        link.href = dataUrlOrBlobUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
+
+      function createQrCard(item) {
+        const card = document.createElement('article');
+        card.className = 'qr-card bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col justify-between gap-3';
+        card.dataset.id = String(item.id);
+
+        const imgWrap = document.createElement('div');
+        imgWrap.className = 'qr-preview-box bg-slate-50 rounded-xl p-2 border border-slate-100 flex items-center justify-center';
+
+        const img = document.createElement('img');
+        img.src = item.dataUrl;
+        img.alt = `QR code for ${item.label}`;
+        img.className = 'rounded-lg';
+        imgWrap.appendChild(img);
+
+        const meta = document.createElement('div');
+        meta.className = 'text-center space-y-0.5 min-w-0';
+
+        const title = document.createElement('h3');
+        title.className = 'text-sm font-semibold text-slate-900 truncate';
+        title.title = item.label;
+        title.textContent = item.label;
+
+        const desc = document.createElement('p');
+        desc.className = 'text-[11px] text-slate-500 truncate font-mono';
+        desc.title = item.content;
+        desc.textContent = item.content;
+
+        meta.appendChild(title);
+        meta.appendChild(desc);
+
+        const actions = document.createElement('div');
+        actions.className = 'qr-card-actions flex items-center gap-2 pt-2 border-t border-slate-100';
+
+        const dlBtn = document.createElement('button');
+        dlBtn.type = 'button';
+        dlBtn.className = 'flex-1 py-1.5 px-2.5 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition cursor-pointer';
+        dlBtn.textContent = 'Download PNG';
+        dlBtn.setAttribute('aria-label', `Download PNG for ${item.label}`);
+        dlBtn.addEventListener('click', () => {
+          triggerDownload(item.dataUrl, item.filename);
+        });
+
+        const rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer';
+        rmBtn.title = 'Remove item';
+        rmBtn.setAttribute('aria-label', `Remove ${item.label}`);
+        rmBtn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path></svg>`;
+        rmBtn.addEventListener('click', () => {
+          generatedItems = generatedItems.filter(x => x.id !== item.id);
+          card.remove();
+          updateToolbarAndEmptyState();
+          showToast(`Removed "${item.label}".`, 'info');
+        });
+
+        actions.appendChild(dlBtn);
+        actions.appendChild(rmBtn);
+
+        card.appendChild(imgWrap);
+        card.appendChild(meta);
+        card.appendChild(actions);
+
+        return card;
+      }
+
+      el.btnGenerate.addEventListener('click', async () => {
+        if (isGenerating) return;
+
+        const { valid } = parseInputLines(el.input.value);
+        if (valid.length === 0) {
+          showToast('Please paste at least one URL or text item first.', 'warning');
+          el.input.focus();
+          return;
+        }
+
+        isGenerating = true;
+        el.btnGenerate.disabled = true;
+        el.qrGrid.innerHTML = '';
+        generatedItems = [];
+        updateToolbarAndEmptyState();
+
+        const size = parseInt(el.optSize.value, 10) || 256;
+        const fg = el.optFg.value || '#111827';
+        const bg = el.optBg.value || '#FFFFFF';
+        const ecc = getEccLevel(el.optEcc.value);
+
+        const usedNames = new Map();
+        let errorCount = 0;
+
+        setProgress(0, valid.length, `Generating 0 of ${valid.length}...`);
+
+        for (let i = 0; i < valid.length; i++) {
+          const entry = valid[i];
+          try {
+            const dataUrl = await renderSingleQrDataUrl(entry.content, size, fg, bg, ecc);
+
+            // Build unique safe filename
+            const baseName = sanitizeFilename(entry.label, `qr_${i + 1}`);
+            const seen = usedNames.get(baseName) || 0;
+            usedNames.set(baseName, seen + 1);
+            const finalName = seen === 0 ? `${baseName}.png` : `${baseName}_${seen + 1}.png`;
+
+            const item = {
+              id: idCounter++,
+              label: entry.label,
+              content: entry.content,
+              dataUrl,
+              filename: finalName
+            };
+            generatedItems.push(item);
+            el.qrGrid.appendChild(createQrCard(item));
+          } catch (err) {
+            errorCount++;
+          }
+
+          setProgress(i + 1, valid.length, `Generating ${i + 1} of ${valid.length}...`);
+
+          // Yield control to the browser UI thread every item for large lists
+          if (i % 5 === 0) {
+            await new Promise(r => setTimeout(r, 0));
+          }
+        }
+
+        isGenerating = false;
+        el.btnGenerate.disabled = false;
+        updateToolbarAndEmptyState();
+
+        setTimeout(() => {
+          el.progressWrapper.classList.add('hidden');
+        }, 1000);
+
+        if (errorCount > 0) {
+          showToast(`Generated ${generatedItems.length} QR codes (${errorCount} failed — check very long entries).`, 'warning');
+        } else {
+          showToast(`Successfully generated ${generatedItems.length} QR code${generatedItems.length === 1 ? '' : 's'}!`, 'success');
+        }
+      });
+
+      // ============================================================
+      // Download All as ZIP (JSZip)
+      // ============================================================
+      el.btnDownloadZip.addEventListener('click', async () => {
+        if (generatedItems.length === 0) {
+          showToast('No QR codes to download yet.', 'warning');
+          return;
+        }
+        if (typeof JSZip === 'undefined') {
+          showToast('ZIP library failed to load. Check your connection.', 'error');
+          return;
+        }
+
+        el.btnDownloadZip.disabled = true;
+        const originalLabel = el.btnZipLabel.textContent;
+        el.btnZipLabel.textContent = 'Building ZIP...';
+
+        try {
+          const zip = new JSZip();
+          generatedItems.forEach((item) => {
+            const base64Data = item.dataUrl.split(',')[1];
+            zip.file(item.filename, base64Data, { base64: true });
+          });
+
+          const blob = await zip.generateAsync({ type: 'blob' });
+          const blobUrl = URL.createObjectURL(blob);
+          triggerDownload(blobUrl, `bulk-qr-codes-${generatedItems.length}.zip`);
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+
+          showToast(`Downloaded ZIP with ${generatedItems.length} PNG files.`, 'success');
+        } catch (err) {
+          showToast('Failed to create ZIP archive.', 'error');
+        } finally {
+          el.btnDownloadZip.disabled = false;
+          el.btnZipLabel.textContent = originalLabel;
+        }
+      });
+
+      // ============================================================
+      // Print Sheet
+      // ============================================================
+      el.btnPrint.addEventListener('click', () => {
+        if (generatedItems.length === 0) {
+          showToast('Generate QR codes before printing.', 'warning');
+          return;
+        }
+        window.print();
+      });
+
+      // Initial validation check
+      updateValidationPreview();
+    })();
+  </script>
+</body>
+</html>
