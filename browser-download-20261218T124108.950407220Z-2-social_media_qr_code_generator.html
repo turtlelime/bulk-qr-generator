@@ -1,0 +1,1169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Social Media QR Code Generator</title>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- qrcode-generator library (in-browser, no backend, supports Canvas & SVG) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Base styling & accessible focus rings */
+    html,
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+
+    *:focus-visible {
+      outline: 3px solid #2563eb;
+      outline-offset: 2px;
+    }
+
+    /* Smooth transitions for interactive cards and buttons */
+    .platform-btn {
+      transition: transform 0.12s ease, box-shadow 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .platform-btn:hover {
+      transform: translateY(-1px);
+    }
+
+    /* Custom color picker appearance */
+    input[type="color"] {
+      -webkit-appearance: none;
+      appearance: none;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+    input[type="color"]::-webkit-color-swatch {
+      border: 1px solid #cbd5e1;
+      border-radius: 0.5rem;
+    }
+
+    /* Toast notification animation */
+    @keyframes slideUpFade {
+      from {
+        opacity: 0;
+        transform: translate(-50%, 16px);
+      }
+      to {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+    }
+    .toast-animate {
+      animation: slideUpFade 0.22s ease-out forwards;
+    }
+
+    /* Print styling: print ONLY the social profile card cleanly */
+    @media print {
+      body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-only-container {
+        display: flex !important;
+        justify-content: center !important;
+        align-items: center !important;
+        min-height: 100vh !important;
+        width: 100% !important;
+        padding: 2rem !important;
+      }
+      #printableCard {
+        box-shadow: none !important;
+        border: 2px solid #e2e8f0 !important;
+        max-width: 420px !important;
+        width: 100% !important;
+        margin: 0 auto !important;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Header -->
+  <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div
+          class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-sm shrink-0"
+          aria-hidden="true"
+        >
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+            <path d="M14 14h3v3h-3z"></path>
+            <path d="M20 14v.01"></path>
+            <path d="M14 20h3"></path>
+            <path d="M20 20v.01"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900 leading-tight">
+            Social Media QR Code Generator
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-500">
+            Create scannable QR profile cards for your social channels
+          </p>
+        </div>
+      </div>
+
+      <!-- Quick utility actions -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <button
+          type="button"
+          id="sampleBtn"
+          class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-200 transition-colors"
+        >
+          Load Sample
+        </button>
+        <button
+          type="button"
+          id="clearBtn"
+          class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white hover:bg-slate-100 rounded-lg border border-slate-300 transition-colors"
+        >
+          Clear
+        </button>
+        <button
+          type="button"
+          id="resetBtn"
+          class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white hover:bg-slate-100 rounded-lg border border-slate-300 transition-colors"
+        >
+          Reset
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+      <!-- Left Column: Controls & Form -->
+      <section class="no-print lg:col-span-7 space-y-6" aria-label="QR Code Configuration">
+        <!-- Step 1: Choose Platform -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-base font-semibold text-slate-900">
+              1. Choose Social Platform
+            </h2>
+            <span class="text-xs font-medium text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
+              Required
+            </span>
+          </div>
+
+          <div
+            id="platformGrid"
+            class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"
+            role="radiogroup"
+            aria-label="Social media platform"
+          >
+            <!-- Populated dynamically via JS -->
+          </div>
+        </div>
+
+        <!-- Step 2: Profile Details -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+          <h2 class="text-base font-semibold text-slate-900">
+            2. Profile Details
+          </h2>
+
+          <div>
+            <label for="profileInput" id="profileInputLabel" class="block text-sm font-medium text-slate-700 mb-1.5">
+              Username / Handle or Full Profile URL
+            </label>
+            <div class="relative">
+              <input
+                type="text"
+                id="profileInput"
+                class="w-full px-3.5 py-2.5 text-sm sm:text-base rounded-xl border border-slate-300 bg-white text-slate-900 placeholder-slate-400 focus:border-blue-600 transition-colors"
+                placeholder="@yourhandle or https://instagram.com/yourhandle"
+                autocomplete="off"
+                spellcheck="false"
+                aria-describedby="profileHelp profileError"
+              />
+            </div>
+            <p id="profileHelp" class="mt-1.5 text-xs text-slate-500">
+              Enter a username (with or without @) or paste the full profile URL.
+            </p>
+            <p id="profileError" class="mt-1.5 text-xs font-medium text-red-600 hidden" role="alert"></p>
+          </div>
+
+          <!-- Built URL preview box -->
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 flex flex-col sm:flex-row sm:items-center gap-2">
+            <div class="flex-1 min-w-0">
+              <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Generated Profile Link
+              </span>
+              <span id="builtUrlDisplay" class="block text-xs sm:text-sm font-mono text-slate-800 truncate">
+                —
+              </span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                id="copyUrlBtn"
+                class="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors"
+              >
+                Copy Link
+              </button>
+              <a
+                id="openProfileBtn"
+                href="#"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors"
+              >
+                Open Profile
+              </a>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+            <div>
+              <label for="displayNameInput" class="block text-sm font-medium text-slate-700 mb-1.5">
+                Display Name <span class="text-slate-400 font-normal">(optional)</span>
+              </label>
+              <input
+                type="text"
+                id="displayNameInput"
+                maxlength="48"
+                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-900 placeholder-slate-400 focus:border-blue-600 transition-colors"
+                placeholder="e.g. Studio Anand"
+              />
+            </div>
+            <div>
+              <label for="ctaInput" class="block text-sm font-medium text-slate-700 mb-1.5">
+                Call-to-Action Text
+              </label>
+              <input
+                type="text"
+                id="ctaInput"
+                maxlength="40"
+                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-900 placeholder-slate-400 focus:border-blue-600 transition-colors"
+                placeholder="e.g. Follow us"
+                value="Follow us"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 3: Size & Colour Options -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <h2 class="text-base font-semibold text-slate-900">
+              3. Size &amp; Colour Options
+            </h2>
+            <button
+              type="button"
+              id="applyPlatformColorBtn"
+              class="self-start sm:self-auto px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors"
+            >
+              Use Platform Colour
+            </button>
+          </div>
+
+          <!-- Size slider -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="sizeRange" class="text-sm font-medium text-slate-700">
+                Download / Preview QR Size
+              </label>
+              <span id="sizeValueLabel" class="text-xs font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                512 × 512 px
+              </span>
+            </div>
+            <input
+              type="range"
+              id="sizeRange"
+              min="256"
+              max="1024"
+              step="64"
+              value="512"
+              class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-slate-900"
+            />
+            <div class="flex justify-between text-[11px] text-slate-400 mt-1">
+              <span>256 px</span>
+              <span>512 px</span>
+              <span>768 px</span>
+              <span>1024 px</span>
+            </div>
+          </div>
+
+          <!-- Color pickers -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50">
+              <input
+                type="color"
+                id="fgColorInput"
+                value="#E1306C"
+                class="w-10 h-10 rounded-lg shrink-0"
+                aria-label="QR Code foreground colour"
+              />
+              <div class="min-w-0 flex-1">
+                <label for="fgColorHex" class="block text-xs font-medium text-slate-600">
+                  QR Code Colour
+                </label>
+                <input
+                  type="text"
+                  id="fgColorHex"
+                  value="#E1306C"
+                  maxlength="7"
+                  class="w-full text-sm font-mono font-semibold text-slate-900 bg-transparent border-0 p-0 focus:ring-0 uppercase"
+                  aria-label="QR Code foreground hex value"
+                />
+              </div>
+            </div>
+
+            <div class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50">
+              <input
+                type="color"
+                id="bgColorInput"
+                value="#FFFFFF"
+                class="w-10 h-10 rounded-lg shrink-0"
+                aria-label="QR Code background colour"
+              />
+              <div class="min-w-0 flex-1">
+                <label for="bgColorHex" class="block text-xs font-medium text-slate-600">
+                  Background Colour
+                </label>
+                <input
+                  type="text"
+                  id="bgColorHex"
+                  value="#FFFFFF"
+                  maxlength="7"
+                  class="w-full text-sm font-mono font-semibold text-slate-900 bg-transparent border-0 p-0 focus:ring-0 uppercase"
+                  aria-label="QR Code background hex value"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- Colour contrast warning -->
+          <p id="contrastWarning" class="hidden text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2" role="status">
+            Tip: Low contrast between the QR code and background colours may make it harder for some phone cameras to scan.
+          </p>
+
+          <!-- Platform Colour Presets -->
+          <div>
+            <span class="block text-xs font-medium text-slate-600 mb-2">
+              Quick Colour Presets
+            </span>
+            <div id="colorPresets" class="flex flex-wrap gap-2">
+              <!-- Populated dynamically via JS -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Live Preview, Printable Card & Downloads -->
+      <section class="lg:col-span-5 space-y-5 lg:sticky lg:top-24" aria-label="Live Preview and Export">
+        <div class="print-only-container">
+          <!-- Printable Social Profile Card -->
+          <div
+            id="printableCard"
+            class="bg-white rounded-3xl border border-slate-200 shadow-lg p-6 sm:p-8 flex flex-col items-center text-center transition-all"
+          >
+            <!-- Platform Badge -->
+            <div
+              id="cardPlatformBadge"
+              class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold text-white mb-4 shadow-sm"
+              style="background-color: #E1306C;"
+            >
+              <span id="cardPlatformIcon" class="w-4 h-4 flex items-center justify-center" aria-hidden="true"></span>
+              <span id="cardPlatformLabel">Instagram</span>
+            </div>
+
+            <!-- Display Name -->
+            <h3 id="cardDisplayName" class="text-xl font-bold text-slate-900 tracking-tight mb-1 break-words max-w-full">
+              Studio Anand
+            </h3>
+
+            <!-- CTA Text -->
+            <p id="cardCtaText" class="text-sm font-medium text-slate-600 mb-5 break-words max-w-full">
+              Follow us
+            </p>
+
+            <!-- QR Preview Box -->
+            <div
+              id="qrPreviewWrapper"
+              class="w-full max-w-[260px] aspect-square rounded-2xl border border-slate-200 p-3 flex items-center justify-center bg-white shadow-inner transition-colors"
+            >
+              <canvas
+                id="qrCanvas"
+                class="w-full h-full object-contain rounded-lg"
+                aria-label="Live QR code preview"
+              ></canvas>
+              <div id="qrEmptyState" class="hidden flex-col items-center justify-center text-center p-4 text-slate-400">
+                <svg class="w-12 h-12 mb-2 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                  <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                  <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                  <path d="M14 14h3v3h-3z"></path>
+                  <path d="M20 14v.01M14 20h3M20 20v.01"></path>
+                </svg>
+                <span class="text-xs font-medium">Enter a valid username or URL to generate your QR code</span>
+              </div>
+            </div>
+
+            <!-- Handle / Short URL Footer -->
+            <p id="cardHandleText" class="mt-4 text-xs font-mono text-slate-500 break-all max-w-full px-2">
+              @studioanand
+            </p>
+            <p class="mt-1 text-[11px] text-slate-400">
+              Scan with your phone camera to open profile
+            </p>
+          </div>
+        </div>
+
+        <!-- Export & Print Actions -->
+        <div class="no-print bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
+          <h2 class="text-sm font-semibold text-slate-900">
+            Download &amp; Print
+          </h2>
+          <div class="grid grid-cols-3 gap-2.5">
+            <button
+              type="button"
+              id="downloadPngBtn"
+              class="px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              PNG
+            </button>
+            <button
+              type="button"
+              id="downloadJpgBtn"
+              class="px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              JPG
+            </button>
+            <button
+              type="button"
+              id="downloadSvgBtn"
+              class="px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              SVG
+            </button>
+          </div>
+          <button
+            type="button"
+            id="printCardBtn"
+            class="w-full px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-sm font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 6 2 18 2 18 9"></polyline>
+              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+              <rect x="6" y="14" width="12" height="8"></rect>
+            </svg>
+            Print Social Profile Card
+          </button>
+        </div>
+
+        <!-- Privacy Note -->
+        <div class="no-print bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-start gap-3">
+          <svg class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+          <p class="text-xs text-emerald-900 leading-relaxed">
+            <strong>100% Private &amp; In-Browser:</strong> Everything runs locally on your device. No data is uploaded to any server, and no sign-up is required.
+          </p>
+        </div>
+      </section>
+    </div>
+
+    <!-- Short How to Use Section -->
+    <section class="no-print mt-10 bg-white rounded-2xl border border-slate-200 shadow-sm p-6" aria-labelledby="howToUseHeading">
+      <h2 id="howToUseHeading" class="text-base font-semibold text-slate-900 mb-4">
+        How to use
+      </h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center shrink-0">1</span>
+          <p class="text-sm text-slate-600">Select a social platform (Instagram, YouTube, Facebook, X, LinkedIn, Telegram, or Custom URL).</p>
+        </div>
+        <div class="flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center shrink-0">2</span>
+          <p class="text-sm text-slate-600">Type your username/handle or paste your full profile link. Add a display name and call-to-action.</p>
+        </div>
+        <div class="flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center shrink-0">3</span>
+          <p class="text-sm text-slate-600">Customize the QR code size and colours, or pick a matching platform colour preset.</p>
+        </div>
+        <div class="flex items-start gap-3">
+          <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-bold flex items-center justify-center shrink-0">4</span>
+          <p class="text-sm text-slate-600">Test the link with <strong>Open Profile</strong>, then download as PNG, JPG, SVG, or print the card.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="no-print border-t border-slate-200 bg-white mt-8">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 text-center text-xs text-slate-500">
+      Social Media QR Code Generator &bull; Runs completely in your browser
+    </div>
+  </footer>
+
+  <!-- Toast Notification Container -->
+  <div
+    id="toast"
+    class="no-print hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium shadow-lg"
+    role="status"
+    aria-live="polite"
+  ></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Platform definitions with icons, brand colors, placeholders, and URL builders
+      const PLATFORMS = [
+        {
+          id: 'instagram',
+          name: 'Instagram',
+          color: '#E1306C',
+          placeholder: '@yourhandle or https://instagram.com/yourhandle',
+          help: 'Enter your Instagram username (e.g. @studioanand) or full URL.',
+          sampleHandle: 'studioanand',
+          sampleName: 'Studio Anand',
+          sampleCta: 'Follow us on Instagram',
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg>',
+          buildUrl(raw) {
+            if (/^https?:\/\//i.test(raw)) return raw;
+            const handle = raw.replace(/^@+/, '').trim();
+            return handle ? `https://instagram.com/${encodeURIComponent(handle)}` : '';
+          },
+        },
+        {
+          id: 'youtube',
+          name: 'YouTube',
+          color: '#FF0000',
+          placeholder: '@yourchannel or https://youtube.com/@yourchannel',
+          help: 'Enter your YouTube @handle, channel name, or full URL.',
+          sampleHandle: '@studioanand',
+          sampleName: 'Studio Anand',
+          sampleCta: 'Subscribe on YouTube',
+          svg: '<svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2C0 8.1 0 12 0 12s0 3.9.5 5.8a3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1c.5-1.9.5-5.8.5-5.8s0-3.9-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>',
+          buildUrl(raw) {
+            if (/^https?:\/\//i.test(raw)) return raw;
+            const cleaned = raw.trim();
+            if (!cleaned) return '';
+            if (cleaned.startsWith('@')) {
+              return `https://www.youtube.com/@${encodeURIComponent(cleaned.slice(1))}`;
+            }
+            return `https://www.youtube.com/@${encodeURIComponent(cleaned)}`;
+          },
+        },
+        {
+          id: 'facebook',
+          name: 'Facebook',
+          color: '#1877F2',
+          placeholder: 'yourpage or https://facebook.com/yourpage',
+          help: 'Enter your Facebook page username or full profile URL.',
+          sampleHandle: 'studioanand',
+          sampleName: 'Studio Anand',
+          sampleCta: 'Like us on Facebook',
+          svg: '<svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4"><path d="M24 12.07C24 5.41 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.32l-.53 3.5h-2.8V24C19.62 23.1 24 18.1 24 12.07z"/></svg>',
+          buildUrl(raw) {
+            if (/^https?:\/\//i.test(raw)) return raw;
+            const handle = raw.replace(/^@+/, '').trim();
+            return handle ? `https://www.facebook.com/${encodeURIComponent(handle)}` : '';
+          },
+        },
+        {
+          id: 'x',
+          name: 'X',
+          color: '#0F172A',
+          placeholder: '@yourhandle or https://x.com/yourhandle',
+          help: 'Enter your X (Twitter) username or full profile URL.',
+          sampleHandle: '@studioanand',
+          sampleName: 'Studio Anand',
+          sampleCta: 'Follow us on X',
+          svg: '<svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>',
+          buildUrl(raw) {
+            if (/^https?:\/\//i.test(raw)) return raw;
+            const handle = raw.replace(/^@+/, '').trim();
+            return handle ? `https://x.com/${encodeURIComponent(handle)}` : '';
+          },
+        },
+        {
+          id: 'linkedin',
+          name: 'LinkedIn',
+          color: '#0A66C2',
+          placeholder: 'in/yourname or https://linkedin.com/in/yourname',
+          help: 'Enter your LinkedIn handle (e.g. yourname or company/name) or full URL.',
+          sampleHandle: 'company/studioanand',
+          sampleName: 'Studio Anand',
+          sampleCta: 'Connect on LinkedIn',
+          svg: '<svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4"><path d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.36V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.45v6.29zM5.34 7.43a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12zM7.12 20.45H3.56V9h3.56v11.45zM22.23 0H1.77C.79 0 0 .77 0 1.72v20.56C0 23.23.79 24 1.77 24h20.46c.98 0 1.77-.77 1.77-1.72V1.72C24 .77 23.21 0 22.23 0z"/></svg>',
+          buildUrl(raw) {
+            if (/^https?:\/\//i.test(raw)) return raw;
+            const cleaned = raw.replace(/^\/+/, '').replace(/^@+/, '').trim();
+            if (!cleaned) return '';
+            if (cleaned.startsWith('in/') || cleaned.startsWith('company/')) {
+              return `https://www.linkedin.com/${cleaned}`;
+            }
+            return `https://www.linkedin.com/in/${encodeURIComponent(cleaned)}`;
+          },
+        },
+        {
+          id: 'telegram',
+          name: 'Telegram',
+          color: '#229ED9',
+          placeholder: '@yourusername or https://t.me/yourusername',
+          help: 'Enter your Telegram username/channel handle or full t.me URL.',
+          sampleHandle: 'studioanand',
+          sampleName: 'Studio Anand',
+          sampleCta: 'Join us on Telegram',
+          svg: '<svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>',
+          buildUrl(raw) {
+            if (/^https?:\/\//i.test(raw)) return raw;
+            const handle = raw.replace(/^@+/, '').trim();
+            return handle ? `https://t.me/${encodeURIComponent(handle)}` : '';
+          },
+        },
+        {
+          id: 'custom',
+          name: 'Custom Link',
+          color: '#0F172A',
+          placeholder: 'https://example.com/your-profile',
+          help: 'Enter any full website or social profile URL (https:// added automatically if missing).',
+          sampleHandle: 'https://example.com',
+          sampleName: 'Our Website',
+          sampleCta: 'Scan to visit',
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>',
+          buildUrl(raw) {
+            const trimmed = raw.trim();
+            if (!trimmed) return '';
+            if (/^https?:\/\//i.test(trimmed)) return trimmed;
+            return `https://${trimmed}`;
+          },
+        },
+      ];
+
+      // Preset colors for quick styling
+      const COLOR_PRESETS = [
+        { name: 'Classic Black', fg: '#0F172A', bg: '#FFFFFF' },
+        { name: 'Instagram', fg: '#E1306C', bg: '#FFFFFF' },
+        { name: 'YouTube', fg: '#FF0000', bg: '#FFFFFF' },
+        { name: 'Facebook', fg: '#1877F2', bg: '#FFFFFF' },
+        { name: 'LinkedIn', fg: '#0A66C2', bg: '#FFFFFF' },
+        { name: 'Telegram', fg: '#229ED9', bg: '#FFFFFF' },
+        { name: 'Dark Mode', fg: '#FFFFFF', bg: '#0F172A' },
+      ];
+
+      // State
+      const state = {
+        platformId: 'instagram',
+        rawInput: 'studioanand',
+        displayName: 'Studio Anand',
+        cta: 'Follow us',
+        size: 512,
+        fgColor: '#E1306C',
+        bgColor: '#FFFFFF',
+        builtUrl: '',
+      };
+
+      // DOM elements
+      const platformGrid = document.getElementById('platformGrid');
+      const profileInput = document.getElementById('profileInput');
+      const profileHelp = document.getElementById('profileHelp');
+      const profileError = document.getElementById('profileError');
+      const builtUrlDisplay = document.getElementById('builtUrlDisplay');
+      const copyUrlBtn = document.getElementById('copyUrlBtn');
+      const openProfileBtn = document.getElementById('openProfileBtn');
+      const displayNameInput = document.getElementById('displayNameInput');
+      const ctaInput = document.getElementById('ctaInput');
+      const sizeRange = document.getElementById('sizeRange');
+      const sizeValueLabel = document.getElementById('sizeValueLabel');
+      const fgColorInput = document.getElementById('fgColorInput');
+      const fgColorHex = document.getElementById('fgColorHex');
+      const bgColorInput = document.getElementById('bgColorInput');
+      const bgColorHex = document.getElementById('bgColorHex');
+      const contrastWarning = document.getElementById('contrastWarning');
+      const colorPresets = document.getElementById('colorPresets');
+      const applyPlatformColorBtn = document.getElementById('applyPlatformColorBtn');
+
+      const cardPlatformBadge = document.getElementById('cardPlatformBadge');
+      const cardPlatformIcon = document.getElementById('cardPlatformIcon');
+      const cardPlatformLabel = document.getElementById('cardPlatformLabel');
+      const cardDisplayName = document.getElementById('cardDisplayName');
+      const cardCtaText = document.getElementById('cardCtaText');
+      const cardHandleText = document.getElementById('cardHandleText');
+      const qrPreviewWrapper = document.getElementById('qrPreviewWrapper');
+      const qrCanvas = document.getElementById('qrCanvas');
+      const qrEmptyState = document.getElementById('qrEmptyState');
+
+      const downloadPngBtn = document.getElementById('downloadPngBtn');
+      const downloadJpgBtn = document.getElementById('downloadJpgBtn');
+      const downloadSvgBtn = document.getElementById('downloadSvgBtn');
+      const printCardBtn = document.getElementById('printCardBtn');
+
+      const sampleBtn = document.getElementById('sampleBtn');
+      const clearBtn = document.getElementById('clearBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const toastEl = document.getElementById('toast');
+
+      let toastTimer = null;
+
+      function getCurrentPlatform() {
+        return PLATFORMS.find((p) => p.id === state.platformId) || PLATFORMS[0];
+      }
+
+      function showToast(message) {
+        toastEl.textContent = message;
+        toastEl.classList.remove('hidden', 'toast-animate');
+        // Force reflow for animation restart
+        void toastEl.offsetWidth;
+        toastEl.classList.add('toast-animate');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.add('hidden');
+        }, 2400);
+      }
+
+      function isValidHex(hex) {
+        return /^#[0-9A-Fa-f]{6}$/.test(hex);
+      }
+
+      function getLuminance(hex) {
+        const clean = hex.replace('#', '');
+        const r = parseInt(clean.substring(0, 2), 16) / 255;
+        const g = parseInt(clean.substring(2, 4), 16) / 255;
+        const b = parseInt(clean.substring(4, 6), 16) / 255;
+        const toLinear = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+        return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+      }
+
+      function checkContrast() {
+        if (!isValidHex(state.fgColor) || !isValidHex(state.bgColor)) {
+          contrastWarning.classList.add('hidden');
+          return;
+        }
+        const l1 = getLuminance(state.fgColor);
+        const l2 = getLuminance(state.bgColor);
+        const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        if (ratio < 3.0) {
+          contrastWarning.classList.remove('hidden');
+        } else {
+          contrastWarning.classList.add('hidden');
+        }
+      }
+
+      function validateUrl(urlString) {
+        if (!urlString) return false;
+        try {
+          const parsed = new URL(urlString);
+          return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname.includes('.');
+        } catch {
+          return false;
+        }
+      }
+
+      function renderPlatformButtons() {
+        platformGrid.innerHTML = '';
+        PLATFORMS.forEach((platform) => {
+          const active = platform.id === state.platformId;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.setAttribute('role', 'radio');
+          btn.setAttribute('aria-checked', String(active));
+          btn.className = `platform-btn flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border text-xs sm:text-sm font-medium ${
+            active
+              ? 'border-slate-900 bg-slate-900 text-white shadow-sm'
+              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+          }`;
+          btn.innerHTML = `<span class="shrink-0" style="color:${active ? '#fff' : platform.color}">${platform.svg}</span><span class="truncate">${platform.name}</span>`;
+          btn.addEventListener('click', () => {
+            state.platformId = platform.id;
+            state.fgColor = platform.color;
+            fgColorInput.value = platform.color;
+            fgColorHex.value = platform.color.toUpperCase();
+            profileInput.placeholder = platform.placeholder;
+            profileHelp.textContent = platform.help;
+            renderPlatformButtons();
+            updateAll();
+          });
+          platformGrid.appendChild(btn);
+        });
+      }
+
+      function renderColorPresets() {
+        colorPresets.innerHTML = '';
+        COLOR_PRESETS.forEach((preset) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition-colors';
+          btn.innerHTML = `<span class="w-3.5 h-3.5 rounded-full border border-slate-300 shrink-0" style="background: linear-gradient(135deg, ${preset.fg} 50%, ${preset.bg} 50%);"></span><span>${preset.name}</span>`;
+          btn.addEventListener('click', () => {
+            state.fgColor = preset.fg;
+            state.bgColor = preset.bg;
+            fgColorInput.value = preset.fg;
+            fgColorHex.value = preset.fg.toUpperCase();
+            bgColorInput.value = preset.bg;
+            bgColorHex.value = preset.bg.toUpperCase();
+            updateAll();
+          });
+          colorPresets.appendChild(btn);
+        });
+      }
+
+      // Generate QR code object using qrcode-generator
+      function createQrCode(text) {
+        const qr = qrcode(0, 'M');
+        qr.addData(text);
+        qr.make();
+        return qr;
+      }
+
+      // Render QR code to any canvas at a specified pixel size
+      function drawQrToCanvas(canvas, text, pixelSize, fg, bg) {
+        const qr = createQrCode(text);
+        const count = qr.getModuleCount();
+        const quietZone = 4;
+        const totalModules = count + quietZone * 2;
+        const moduleSize = pixelSize / totalModules;
+
+        canvas.width = pixelSize;
+        canvas.height = pixelSize;
+        const ctx = canvas.getContext('2d');
+
+        // Background
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, pixelSize, pixelSize);
+
+        // Modules
+        ctx.fillStyle = fg;
+        for (let r = 0; r < count; r++) {
+          for (let c = 0; c < count; c++) {
+            if (qr.isDark(r, c)) {
+              const x = Math.floor((c + quietZone) * moduleSize);
+              const y = Math.floor((r + quietZone) * moduleSize);
+              const w = Math.ceil((c + quietZone + 1) * moduleSize) - x;
+              const h = Math.ceil((r + quietZone + 1) * moduleSize) - y;
+              ctx.fillRect(x, y, w, h);
+            }
+          }
+        }
+      }
+
+      // Build crisp SVG string for download
+      function buildQrSvg(text, pixelSize, fg, bg) {
+        const qr = createQrCode(text);
+        const count = qr.getModuleCount();
+        const quietZone = 4;
+        const totalModules = count + quietZone * 2;
+        const rects = [];
+        for (let r = 0; r < count; r++) {
+          for (let c = 0; c < count; c++) {
+            if (qr.isDark(r, c)) {
+              rects.push(`<rect x="${c + quietZone}" y="${r + quietZone}" width="1" height="1" fill="${fg}"/>`);
+            }
+          }
+        }
+        return [
+          `<?xml version="1.0" encoding="UTF-8"?>`,
+          `<svg xmlns="http://www.w3.org/2000/svg" width="${pixelSize}" height="${pixelSize}" viewBox="0 0 ${totalModules} ${totalModules}" shape-rendering="crispEdges">`,
+          `<rect width="${totalModules}" height="${totalModules}" fill="${bg}"/>`,
+          rects.join(''),
+          `</svg>`,
+        ].join('');
+      }
+
+      function updateAll() {
+        const platform = getCurrentPlatform();
+        const raw = state.rawInput.trim();
+        const built = raw ? platform.buildUrl(raw) : '';
+        const isValid = validateUrl(built);
+        state.builtUrl = isValid ? built : '';
+
+        // Update error / built URL UI
+        if (!raw) {
+          profileError.classList.add('hidden');
+          profileError.textContent = '';
+          builtUrlDisplay.textContent = '—';
+        } else if (!isValid) {
+          profileError.classList.remove('hidden');
+          profileError.textContent = 'Please enter a valid username/handle or a full URL (e.g. https://example.com).';
+          builtUrlDisplay.textContent = 'Invalid URL';
+        } else {
+          profileError.classList.add('hidden');
+          profileError.textContent = '';
+          builtUrlDisplay.textContent = built;
+        }
+
+        // Open profile link
+        if (isValid) {
+          openProfileBtn.href = built;
+          openProfileBtn.classList.remove('pointer-events-none', 'opacity-40');
+        } else {
+          openProfileBtn.href = '#';
+          openProfileBtn.classList.add('pointer-events-none', 'opacity-40');
+        }
+
+        // Copy button
+        copyUrlBtn.disabled = !isValid;
+        copyUrlBtn.classList.toggle('opacity-40', !isValid);
+        copyUrlBtn.classList.toggle('cursor-not-allowed', !isValid);
+
+        // Update printable card metadata
+        cardPlatformBadge.style.backgroundColor = platform.color;
+        cardPlatformIcon.innerHTML = platform.svg;
+        cardPlatformLabel.textContent = platform.name;
+        cardDisplayName.textContent = state.displayName.trim() || platform.name;
+        cardCtaText.textContent = state.cta.trim() || 'Follow us';
+        cardHandleText.textContent = raw
+          ? raw.startsWith('http')
+            ? raw.replace(/^https?:\/\/(www\.)?/i, '')
+            : raw.startsWith('@')
+              ? raw
+              : platform.id === 'custom'
+                ? raw
+                : `@${raw}`
+          : 'Your profile handle';
+
+        // Update preview container background
+        qrPreviewWrapper.style.backgroundColor = isValidHex(state.bgColor) ? state.bgColor : '#FFFFFF';
+        checkContrast();
+
+        // Update QR preview & export buttons
+        const exportDisabled = !isValid;
+        downloadPngBtn.disabled = exportDisabled;
+        downloadJpgBtn.disabled = exportDisabled;
+        downloadSvgBtn.disabled = exportDisabled;
+        printCardBtn.disabled = exportDisabled;
+
+        if (isValid && typeof qrcode === 'function') {
+          qrCanvas.classList.remove('hidden');
+          qrEmptyState.classList.add('hidden');
+          qrEmptyState.classList.remove('flex');
+          drawQrToCanvas(qrCanvas, built, state.size, state.fgColor, state.bgColor);
+        } else {
+          qrCanvas.classList.add('hidden');
+          qrEmptyState.classList.remove('hidden');
+          qrEmptyState.classList.add('flex');
+        }
+      }
+
+      function getDownloadFilename(ext) {
+        const safePlatform = state.platformId.replace(/[^a-z0-9]/gi, '-');
+        return `social-qr-${safePlatform}-${state.size}px.${ext}`;
+      }
+
+      function triggerDownload(url, filename) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+
+      // Event Listeners
+      profileInput.addEventListener('input', (e) => {
+        state.rawInput = e.target.value;
+        updateAll();
+      });
+
+      displayNameInput.addEventListener('input', (e) => {
+        state.displayName = e.target.value;
+        updateAll();
+      });
+
+      ctaInput.addEventListener('input', (e) => {
+        state.cta = e.target.value;
+        updateAll();
+      });
+
+      sizeRange.addEventListener('input', (e) => {
+        state.size = Number(e.target.value);
+        sizeValueLabel.textContent = `${state.size} × ${state.size} px`;
+        updateAll();
+      });
+
+      fgColorInput.addEventListener('input', (e) => {
+        state.fgColor = e.target.value.toUpperCase();
+        fgColorHex.value = state.fgColor;
+        updateAll();
+      });
+
+      fgColorHex.addEventListener('input', (e) => {
+        const val = e.target.value.trim().toUpperCase();
+        if (isValidHex(val)) {
+          state.fgColor = val;
+          fgColorInput.value = val;
+          updateAll();
+        }
+      });
+
+      bgColorInput.addEventListener('input', (e) => {
+        state.bgColor = e.target.value.toUpperCase();
+        bgColorHex.value = state.bgColor;
+        updateAll();
+      });
+
+      bgColorHex.addEventListener('input', (e) => {
+        const val = e.target.value.trim().toUpperCase();
+        if (isValidHex(val)) {
+          state.bgColor = val;
+          bgColorInput.value = val;
+          updateAll();
+        }
+      });
+
+      applyPlatformColorBtn.addEventListener('click', () => {
+        const platform = getCurrentPlatform();
+        state.fgColor = platform.color;
+        state.bgColor = '#FFFFFF';
+        fgColorInput.value = platform.color;
+        fgColorHex.value = platform.color.toUpperCase();
+        bgColorInput.value = '#FFFFFF';
+        bgColorHex.value = '#FFFFFF';
+        updateAll();
+        showToast(`Applied ${platform.name} colour preset`);
+      });
+
+      copyUrlBtn.addEventListener('click', () => {
+        if (!state.builtUrl) return;
+        const temp = document.createElement('textarea');
+        temp.value = state.builtUrl;
+        temp.setAttribute('readonly', '');
+        temp.style.position = 'fixed';
+        temp.style.opacity = '0';
+        document.body.appendChild(temp);
+        temp.select();
+        try {
+          document.execCommand('copy');
+          showToast('Profile link copied!');
+        } catch {
+          showToast('Could not copy link');
+        }
+        document.body.removeChild(temp);
+      });
+
+      downloadPngBtn.addEventListener('click', () => {
+        if (!state.builtUrl) return;
+        const offscreen = document.createElement('canvas');
+        drawQrToCanvas(offscreen, state.builtUrl, state.size, state.fgColor, state.bgColor);
+        triggerDownload(offscreen.toDataURL('image/png'), getDownloadFilename('png'));
+        showToast('PNG downloaded');
+      });
+
+      downloadJpgBtn.addEventListener('click', () => {
+        if (!state.builtUrl) return;
+        const offscreen = document.createElement('canvas');
+        drawQrToCanvas(offscreen, state.builtUrl, state.size, state.fgColor, state.bgColor);
+        triggerDownload(offscreen.toDataURL('image/jpeg', 0.95), getDownloadFilename('jpg'));
+        showToast('JPG downloaded');
+      });
+
+      downloadSvgBtn.addEventListener('click', () => {
+        if (!state.builtUrl) return;
+        const svgContent = buildQrSvg(state.builtUrl, state.size, state.fgColor, state.bgColor);
+        const blob = new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        triggerDownload(url, getDownloadFilename('svg'));
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('SVG downloaded');
+      });
+
+      printCardBtn.addEventListener('click', () => {
+        if (!state.builtUrl) return;
+        window.print();
+      });
+
+      sampleBtn.addEventListener('click', () => {
+        const p = getCurrentPlatform();
+        state.rawInput = p.sampleHandle;
+        state.displayName = p.sampleName;
+        state.cta = p.sampleCta;
+        profileInput.value = state.rawInput;
+        displayNameInput.value = state.displayName;
+        ctaInput.value = state.cta;
+        updateAll();
+        showToast(`Loaded ${p.name} sample`);
+      });
+
+      clearBtn.addEventListener('click', () => {
+        state.rawInput = '';
+        state.displayName = '';
+        state.cta = '';
+        profileInput.value = '';
+        displayNameInput.value = '';
+        ctaInput.value = '';
+        updateAll();
+        profileInput.focus();
+        showToast('Fields cleared');
+      });
+
+      resetBtn.addEventListener('click', () => {
+        state.platformId = 'instagram';
+        state.rawInput = 'studioanand';
+        state.displayName = 'Studio Anand';
+        state.cta = 'Follow us';
+        state.size = 512;
+        state.fgColor = '#E1306C';
+        state.bgColor = '#FFFFFF';
+        profileInput.value = state.rawInput;
+        displayNameInput.value = state.displayName;
+        ctaInput.value = state.cta;
+        sizeRange.value = state.size;
+        sizeValueLabel.textContent = '512 × 512 px';
+        fgColorInput.value = state.fgColor;
+        fgColorHex.value = state.fgColor;
+        bgColorInput.value = state.bgColor;
+        bgColorHex.value = state.bgColor;
+        renderPlatformButtons();
+        updateAll();
+        showToast('Reset to defaults');
+      });
+
+      // Initialize app
+      function init() {
+        profileInput.value = state.rawInput;
+        displayNameInput.value = state.displayName;
+        ctaInput.value = state.cta;
+        const p = getCurrentPlatform();
+        profileInput.placeholder = p.placeholder;
+        profileHelp.textContent = p.help;
+        renderPlatformButtons();
+        renderColorPresets();
+        updateAll();
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>

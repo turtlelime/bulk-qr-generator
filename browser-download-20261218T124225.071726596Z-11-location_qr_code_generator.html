@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Location QR Code Generator</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- qrcode-generator library (reliable canvas/SVG generation in-browser) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+
+    /* Smooth focus rings for keyboard accessibility */
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible,
+    a:focus-visible {
+      outline: 2px solid #2563eb;
+      outline-offset: 2px;
+    }
+
+    /* Ensure SVG scales crisply inside preview card */
+    #qr-preview-container svg {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      border-radius: 0.5rem;
+    }
+
+    /* Print styling: print ONLY the location card cleanly */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #printable-card,
+      #printable-card * {
+        visibility: visible;
+      }
+      #printable-card {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: 100%;
+        max-width: 460px;
+        box-shadow: none !important;
+        border: 2px solid #e2e8f0 !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+        padding: 2rem !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased selection:bg-blue-100 selection:text-blue-900">
+
+  <!-- Toast / Status Notification Banner (replaces alert/confirm) -->
+  <div id="toast-container" aria-live="polite" aria-atomic="true"
+       class="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0" aria-hidden="true">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6-5.686-6-11a6 6 0 1112 0c0 5.314-6 11-6 11z" />
+            <circle cx="12" cy="10" r="2.2" fill="currentColor" stroke="none" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Location QR Code Generator</h1>
+          <p class="text-xs sm:text-sm text-slate-500">Create scannable map &amp; GPS QR codes entirely in your browser</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <button type="button" id="btn-sample"
+                class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 active:bg-slate-100 transition">
+          Load Sample
+        </button>
+        <button type="button" id="btn-clear"
+                class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 active:bg-slate-100 transition">
+          Clear
+        </button>
+        <button type="button" id="btn-reset"
+                class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 active:bg-slate-100 transition">
+          Reset Options
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+
+      <!-- Left Column: Controls & Form -->
+      <section class="lg:col-span-7 space-y-6" aria-label="Location Input and Customization">
+
+        <!-- Google Maps Link Extractor + Geolocation -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <h2 class="text-base font-semibold text-slate-900">Quick Import</h2>
+            <button type="button" id="btn-geolocate"
+                    class="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-sm font-medium rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 active:bg-blue-200 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v3m0 14v3m10-10h-3M5 12H2m14.5 0a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z" />
+              </svg>
+              <span id="geolocate-label">Use My Current Location</span>
+            </button>
+          </div>
+
+          <div>
+            <label for="maps-link-input" class="block text-sm font-medium text-slate-700 mb-1.5">
+              Paste a Google Maps link to extract coordinates
+            </label>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input type="url" id="maps-link-input"
+                     placeholder="https://www.google.com/maps/@22.5645,72.9289,15z"
+                     class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-500 transition" />
+              <button type="button" id="btn-extract-link"
+                      class="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 active:bg-slate-950 transition shrink-0">
+                Extract
+              </button>
+            </div>
+            <p id="link-feedback" class="mt-1.5 text-xs text-slate-500" role="status">
+              Supports standard Google Maps URLs containing <code class="bg-slate-100 px-1 rounded">@lat,lng</code>, <code class="bg-slate-100 px-1 rounded">?q=lat,lng</code>, or <code class="bg-slate-100 px-1 rounded">!3dlat!4dlng</code>. Short links (<code class="bg-slate-100 px-1 rounded">maps.app.goo.gl</code>) must be opened first to copy the full URL.
+            </p>
+          </div>
+        </div>
+
+        <!-- Location Details -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+          <h2 class="text-base font-semibold text-slate-900">Location Details</h2>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="sm:col-span-2">
+              <label for="place-name" class="block text-sm font-medium text-slate-700 mb-1.5">
+                Place Name <span class="text-slate-400 font-normal">(optional, shown on card)</span>
+              </label>
+              <input type="text" id="place-name" maxlength="100"
+                     placeholder="e.g. City Central Park"
+                     class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-500 transition" />
+            </div>
+
+            <div class="sm:col-span-2">
+              <label for="place-address" class="block text-sm font-medium text-slate-700 mb-1.5">
+                Address <span class="text-slate-400 font-normal">(optional, shown on card &amp; used for search if no coords)</span>
+              </label>
+              <textarea id="place-address" rows="2" maxlength="240"
+                        placeholder="e.g. 123 Main Street, Anand, Gujarat, India"
+                        class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-500 transition resize-y"></textarea>
+            </div>
+
+            <div>
+              <label for="latitude" class="block text-sm font-medium text-slate-700 mb-1.5">
+                Latitude <span class="text-xs text-slate-400 font-normal">(-90 to 90)</span>
+              </label>
+              <input type="number" id="latitude" step="any" min="-90" max="90"
+                     placeholder="e.g. 22.5645"
+                     aria-describedby="lat-error"
+                     class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-500 transition" />
+              <p id="lat-error" class="mt-1 text-xs text-red-600 hidden" role="alert"></p>
+            </div>
+
+            <div>
+              <label for="longitude" class="block text-sm font-medium text-slate-700 mb-1.5">
+                Longitude <span class="text-xs text-slate-400 font-normal">(-180 to 180)</span>
+              </label>
+              <input type="number" id="longitude" step="any" min="-180" max="180"
+                     placeholder="e.g. 72.9289"
+                     aria-describedby="lng-error"
+                     class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-500 transition" />
+              <p id="lng-error" class="mt-1 text-xs text-red-600 hidden" role="alert"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Payload Format & Appearance -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+          <h2 class="text-base font-semibold text-slate-900">QR Payload &amp; Appearance</h2>
+
+          <!-- Payload Format -->
+          <fieldset>
+            <legend class="block text-sm font-medium text-slate-700 mb-2">QR Code Payload Format</legend>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <label class="cursor-pointer">
+                <input type="radio" name="payload-format" value="gmaps-search" checked class="peer sr-only" />
+                <div class="h-full rounded-xl border border-slate-200 p-3 peer-checked:border-blue-600 peer-checked:bg-blue-50/70 transition">
+                  <div class="text-sm font-semibold text-slate-900">Maps Search URL</div>
+                  <div class="text-xs text-slate-500 mt-0.5">Opens pin in Google Maps (best universal compatibility)</div>
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="payload-format" value="gmaps-directions" class="peer sr-only" />
+                <div class="h-full rounded-xl border border-slate-200 p-3 peer-checked:border-blue-600 peer-checked:bg-blue-50/70 transition">
+                  <div class="text-sm font-semibold text-slate-900">Maps Directions</div>
+                  <div class="text-xs text-slate-500 mt-0.5">Starts turn-by-turn navigation to this location</div>
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="payload-format" value="geo" class="peer sr-only" />
+                <div class="h-full rounded-xl border border-slate-200 p-3 peer-checked:border-blue-600 peer-checked:bg-blue-50/70 transition">
+                  <div class="text-sm font-semibold text-slate-900">Standard <code class="text-xs">geo:</code> URI</div>
+                  <div class="text-xs text-slate-500 mt-0.5">Opens the phone’s default maps app offline-friendly</div>
+                </div>
+              </label>
+            </div>
+          </fieldset>
+
+          <!-- Size & Colours -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
+            <div>
+              <label for="qr-size" class="flex items-center justify-between text-sm font-medium text-slate-700 mb-1.5">
+                <span>Export Size</span>
+                <span id="qr-size-value" class="text-xs text-slate-500 font-normal">512 × 512 px</span>
+              </label>
+              <input type="range" id="qr-size" min="256" max="1024" step="64" value="512"
+                     class="w-full accent-blue-600 cursor-pointer" />
+            </div>
+
+            <div>
+              <label for="qr-fg-color" class="block text-sm font-medium text-slate-700 mb-1.5">Foreground Color</label>
+              <div class="flex items-center gap-2">
+                <input type="color" id="qr-fg-color" value="#0f172a"
+                       class="w-10 h-10 rounded-lg border border-slate-300 cursor-pointer bg-white p-0.5" />
+                <input type="text" id="qr-fg-hex" value="#0f172a" maxlength="7" aria-label="Foreground hex color"
+                       class="flex-1 min-w-0 rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-mono uppercase text-slate-700" />
+              </div>
+            </div>
+
+            <div>
+              <label for="qr-bg-color" class="block text-sm font-medium text-slate-700 mb-1.5">Background Color</label>
+              <div class="flex items-center gap-2">
+                <input type="color" id="qr-bg-color" value="#ffffff"
+                       class="w-10 h-10 rounded-lg border border-slate-300 cursor-pointer bg-white p-0.5" />
+                <input type="text" id="qr-bg-hex" value="#ffffff" maxlength="7" aria-label="Background hex color"
+                       class="flex-1 min-w-0 rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-mono uppercase text-slate-700" />
+              </div>
+            </div>
+          </div>
+
+          <p id="contrast-warning" class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 hidden" role="alert">
+            Low contrast detected between foreground and background colors. Use a dark foreground and light background so phone cameras can scan reliably.
+          </p>
+
+          <!-- Encoded Payload Preview -->
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label for="payload-preview" class="text-xs font-medium text-slate-600 uppercase tracking-wider">Encoded Payload</label>
+              <button type="button" id="btn-copy-payload" class="text-xs font-medium text-blue-600 hover:text-blue-700">
+                Copy Payload
+              </button>
+            </div>
+            <input type="text" id="payload-preview" readonly
+                   class="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs font-mono text-slate-700 select-all" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Live Printable Location Card & Actions -->
+      <aside class="lg:col-span-5 lg:sticky lg:top-24 space-y-4" aria-label="Live QR Code Preview and Downloads">
+
+        <!-- Printable Location Card -->
+        <div id="printable-card" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 text-center space-y-4">
+          <div class="space-y-1">
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6-5.686-6-11a6 6 0 1112 0c0 5.314-6 11-6 11z" />
+                <circle cx="12" cy="10" r="2" fill="currentColor" stroke="none" />
+              </svg>
+              Scan for Location
+            </div>
+            <h3 id="card-place-name" class="text-xl font-bold text-slate-900 break-words">Your Location</h3>
+            <p id="card-address" class="text-sm text-slate-500 break-words">Enter coordinates or an address to generate a QR code</p>
+          </div>
+
+          <!-- Live QR Container -->
+          <div id="qr-preview-wrapper" class="flex items-center justify-center rounded-xl p-4 border border-slate-100 bg-slate-50 min-h-[260px]">
+            <div id="qr-preview-container" class="flex items-center justify-center" aria-live="polite">
+              <p class="text-sm text-slate-400">QR code preview will appear here</p>
+            </div>
+          </div>
+
+          <div class="pt-1 border-t border-slate-100 flex flex-col gap-1">
+            <p id="card-coords" class="text-xs font-mono text-slate-600">—</p>
+            <p id="card-format-label" class="text-[11px] text-slate-400">Google Maps Search URL</p>
+          </div>
+        </div>
+
+        <!-- Download & Action Buttons -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3">
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" id="btn-dl-png"
+                    class="px-3 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 active:bg-blue-800 disabled:opacity-40 disabled:cursor-not-allowed transition">
+              PNG
+            </button>
+            <button type="button" id="btn-dl-jpg"
+                    class="px-3 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 active:bg-blue-800 disabled:opacity-40 disabled:cursor-not-allowed transition">
+              JPG
+            </button>
+            <button type="button" id="btn-dl-svg"
+                    class="px-3 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 active:bg-slate-950 disabled:opacity-40 disabled:cursor-not-allowed transition">
+              SVG
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="btn-print"
+                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
+              </svg>
+              Print Card
+            </button>
+            <a id="btn-open-maps" href="#" target="_blank" rel="noopener noreferrer"
+               class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 transition aria-disabled:opacity-40 aria-disabled:pointer-events-none">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+              </svg>
+              Open in Maps
+            </a>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="btn-copy-link"
+                    class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs sm:text-sm font-medium hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed transition">
+              Copy Location Link
+            </button>
+            <button type="button" id="btn-copy-coords"
+                    class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs sm:text-sm font-medium hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed transition">
+              Copy Coordinates
+            </button>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- How to Use & Privacy Note -->
+    <section class="mt-10 grid grid-cols-1 md:grid-cols-2 gap-6" aria-label="Instructions and Privacy">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+        <h2 class="text-base font-semibold text-slate-900 mb-3">How to Use</h2>
+        <ol class="list-decimal list-inside space-y-2 text-sm text-slate-600">
+          <li>Enter <strong>Latitude &amp; Longitude</strong>, paste a <strong>Google Maps link</strong>, or tap <strong>Use My Current Location</strong>.</li>
+          <li>Optionally add a <strong>Place Name</strong> and <strong>Address</strong> to display on your printable card.</li>
+          <li>Choose whether scanning should open a <strong>Google Maps search pin</strong>, <strong>directions</strong>, or a universal <strong><code class="text-xs bg-slate-100 px-1 rounded">geo:</code> URI</strong>.</li>
+          <li>Customize the size and colors, then download as <strong>PNG, JPG, or SVG</strong>—or print the location card directly.</li>
+        </ol>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+        <h2 class="text-base font-semibold text-slate-900 mb-2">Privacy Note</h2>
+        <p class="text-sm text-slate-600 leading-relaxed">
+          This tool runs <strong>100% locally in your web browser</strong>. No backend server, no account, and no tracking.
+          Your coordinates, place names, addresses, and current GPS location never leave your device.
+        </p>
+        <p class="text-xs text-slate-400 mt-3">
+          Tip: Always test-scan your downloaded QR code with a phone camera before printing in bulk.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Default sample location (Anand, Gujarat)
+      const SAMPLE_LOCATION = {
+        name: 'Sardar Patel Memorial Park',
+        address: 'Vallabh Vidyanagar, Anand, Gujarat 388120, India',
+        lat: '22.5528',
+        lng: '72.9238'
+      };
+
+      const DEFAULTS = {
+        size: 512,
+        fg: '#0f172a',
+        bg: '#ffffff',
+        format: 'gmaps-search'
+      };
+
+      // DOM elements
+      const el = {
+        mapsLink: document.getElementById('maps-link-input'),
+        btnExtract: document.getElementById('btn-extract-link'),
+        linkFeedback: document.getElementById('link-feedback'),
+        btnGeolocate: document.getElementById('btn-geolocate'),
+        geolocateLabel: document.getElementById('geolocate-label'),
+        placeName: document.getElementById('place-name'),
+        placeAddress: document.getElementById('place-address'),
+        lat: document.getElementById('latitude'),
+        lng: document.getElementById('longitude'),
+        latError: document.getElementById('lat-error'),
+        lngError: document.getElementById('lng-error'),
+        qrSize: document.getElementById('qr-size'),
+        qrSizeValue: document.getElementById('qr-size-value'),
+        fgColor: document.getElementById('qr-fg-color'),
+        fgHex: document.getElementById('qr-fg-hex'),
+        bgColor: document.getElementById('qr-bg-color'),
+        bgHex: document.getElementById('qr-bg-hex'),
+        contrastWarning: document.getElementById('contrast-warning'),
+        payloadPreview: document.getElementById('payload-preview'),
+        btnCopyPayload: document.getElementById('btn-copy-payload'),
+        qrContainer: document.getElementById('qr-preview-container'),
+        qrWrapper: document.getElementById('qr-preview-wrapper'),
+        cardName: document.getElementById('card-place-name'),
+        cardAddress: document.getElementById('card-address'),
+        cardCoords: document.getElementById('card-coords'),
+        cardFormat: document.getElementById('card-format-label'),
+        btnDlPng: document.getElementById('btn-dl-png'),
+        btnDlJpg: document.getElementById('btn-dl-jpg'),
+        btnDlSvg: document.getElementById('btn-dl-svg'),
+        btnPrint: document.getElementById('btn-print'),
+        btnOpenMaps: document.getElementById('btn-open-maps'),
+        btnCopyLink: document.getElementById('btn-copy-link'),
+        btnCopyCoords: document.getElementById('btn-copy-coords'),
+        btnSample: document.getElementById('btn-sample'),
+        btnClear: document.getElementById('btn-clear'),
+        btnReset: document.getElementById('btn-reset'),
+        toastContainer: document.getElementById('toast-container')
+      };
+
+      // State
+      let currentPayload = '';
+      let currentMapsUrl = '';
+      let currentQrInstance = null;
+
+      /**
+       * Show a non-blocking toast notification.
+       */
+      function showToast(message, type = 'info') {
+        const colors = {
+          success: 'bg-emerald-600 text-white',
+          error: 'bg-red-600 text-white',
+          warning: 'bg-amber-600 text-white',
+          info: 'bg-slate-900 text-white'
+        };
+        const toast = document.createElement('div');
+        toast.className = `pointer-events-auto rounded-xl px-4 py-3 text-sm font-medium shadow-lg transition-all duration-300 opacity-0 translate-y-2 ${colors[type] || colors.info}`;
+        toast.textContent = message;
+        el.toastContainer.appendChild(toast);
+
+        requestAnimationFrame(() => {
+          toast.classList.remove('opacity-0', 'translate-y-2');
+        });
+
+        setTimeout(() => {
+          toast.classList.add('opacity-0', 'translate-y-2');
+          setTimeout(() => toast.remove(), 300);
+        }, 3200);
+      }
+
+      /**
+       * Copy text to clipboard using execCommand fallback for broad iFrame support.
+       */
+      function copyText(text, label) {
+        if (!text) return;
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          const ok = document.execCommand('copy');
+          if (ok) {
+            showToast(`${label} copied to clipboard`, 'success');
+          } else {
+            showToast(`Could not copy ${label.toLowerCase()}`, 'error');
+          }
+        } catch (err) {
+          showToast(`Clipboard error: ${err.message}`, 'error');
+        } finally {
+          document.body.removeChild(ta);
+        }
+      }
+
+      /**
+       * Get selected payload format radio value.
+       */
+      function getSelectedFormat() {
+        const checked = document.querySelector('input[name="payload-format"]:checked');
+        return checked ? checked.value : DEFAULTS.format;
+      }
+
+      /**
+       * Validate latitude and longitude inputs.
+       */
+      function getValidatedCoords() {
+        const rawLat = el.lat.value.trim();
+        const rawLng = el.lng.value.trim();
+
+        let latValid = true;
+        let lngValid = true;
+        let latNum = null;
+        let lngNum = null;
+
+        el.latError.classList.add('hidden');
+        el.lngError.classList.add('hidden');
+
+        if (rawLat !== '') {
+          latNum = Number(rawLat);
+          if (Number.isNaN(latNum) || latNum < -90 || latNum > 90) {
+            el.latError.textContent = 'Latitude must be between -90 and 90.';
+            el.latError.classList.remove('hidden');
+            latValid = false;
+          }
+        }
+
+        if (rawLng !== '') {
+          lngNum = Number(rawLng);
+          if (Number.isNaN(lngNum) || lngNum < -180 || lngNum > 180) {
+            el.lngError.textContent = 'Longitude must be between -180 and 180.';
+            el.lngError.classList.remove('hidden');
+            lngValid = false;
+          }
+        }
+
+        const hasBoth = rawLat !== '' && rawLng !== '' && latValid && lngValid;
+        return {
+          hasBoth,
+          latNum,
+          lngNum,
+          anyError: !latValid || !lngValid
+        };
+      }
+
+      /**
+       * Calculate relative luminance for contrast warning.
+       */
+      function getLuminance(hex) {
+        const clean = hex.replace('#', '');
+        if (clean.length !== 6) return 0;
+        const r = parseInt(clean.slice(0, 2), 16) / 255;
+        const g = parseInt(clean.slice(2, 4), 16) / 255;
+        const b = parseInt(clean.slice(4, 6), 16) / 255;
+        const toLinear = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+        return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+      }
+
+      function checkColorContrast() {
+        const l1 = getLuminance(el.fgColor.value);
+        const l2 = getLuminance(el.bgColor.value);
+        const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        if (ratio < 3.0) {
+          el.contrastWarning.classList.remove('hidden');
+        } else {
+          el.contrastWarning.classList.add('hidden');
+        }
+      }
+
+      /**
+       * Build the QR payload string and the "Open in Maps" URL.
+       */
+      function buildPayload() {
+        const name = el.placeName.value.trim();
+        const address = el.placeAddress.value.trim();
+        const coords = getValidatedCoords();
+        const format = getSelectedFormat();
+
+        if (coords.anyError) {
+          return { payload: '', mapsUrl: '', label: '', coords };
+        }
+
+        const latStr = coords.hasBoth ? coords.latNum.toFixed(6).replace(/\.?0+$/, '') : '';
+        const lngStr = coords.hasBoth ? coords.lngNum.toFixed(6).replace(/\.?0+$/, '') : '';
+        const queryText = [name, address].filter(Boolean).join(', ');
+
+        if (!coords.hasBoth && !queryText) {
+          return { payload: '', mapsUrl: '', label: '', coords };
+        }
+
+        const coordPair = coords.hasBoth ? `${latStr},${lngStr}` : '';
+        const encodedQuery = encodeURIComponent(coordPair || queryText);
+        const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodedQuery}`;
+
+        if (format === 'gmaps-directions') {
+          return {
+            payload: `https://www.google.com/maps/dir/?api=1&destination=${encodedQuery}`,
+            mapsUrl,
+            label: 'Google Maps Directions URL',
+            coords
+          };
+        }
+
+        if (format === 'geo') {
+          if (coords.hasBoth) {
+            const labelPart = name ? `(${encodeURIComponent(name)})` : '';
+            return {
+              payload: `geo:${latStr},${lngStr}?q=${latStr},${lngStr}${labelPart}`,
+              mapsUrl,
+              label: 'Standard geo: URI',
+              coords
+            };
+          } else {
+            return {
+              payload: `geo:0,0?q=${encodeURIComponent(queryText)}`,
+              mapsUrl,
+              label: 'Standard geo: URI (address query)',
+              coords
+            };
+          }
+        }
+
+        // Default: gmaps-search
+        return {
+          payload: mapsUrl,
+          mapsUrl,
+          label: 'Google Maps Search URL',
+          coords
+        };
+      }
+
+      /**
+       * Generate an SVG string from qrcode-generator with crisp colors and quiet zone.
+       */
+      function createSvgString(qr, size, fg, bg) {
+        const count = qr.getModuleCount();
+        const margin = 4; // standard quiet zone in modules
+        const total = count + margin * 2;
+        let pathD = '';
+
+        for (let row = 0; row < count; row++) {
+          for (let col = 0; col < count; col++) {
+            if (qr.isDark(row, col)) {
+              const x = col + margin;
+              const y = row + margin;
+              pathD += `M${x},${y}h1v1h-1z`;
+            }
+          }
+        }
+
+        return [
+          `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges">`,
+          `<rect width="${total}" height="${total}" fill="${bg}" />`,
+          `<path d="${pathD}" fill="${fg}" />`,
+          `</svg>`
+        ].join('');
+      }
+
+      /**
+       * Update action buttons enabled/disabled states.
+       */
+      function setActionsEnabled(enabled, hasCoords) {
+        el.btnDlPng.disabled = !enabled;
+        el.btnDlJpg.disabled = !enabled;
+        el.btnDlSvg.disabled = !enabled;
+        el.btnPrint.disabled = !enabled;
+        el.btnCopyLink.disabled = !enabled;
+        el.btnCopyCoords.disabled = !hasCoords;
+        if (enabled && currentMapsUrl) {
+          el.btnOpenMaps.href = currentMapsUrl;
+          el.btnOpenMaps.removeAttribute('aria-disabled');
+        } else {
+          el.btnOpenMaps.href = '#';
+          el.btnOpenMaps.setAttribute('aria-disabled', 'true');
+        }
+      }
+
+      /**
+       * Render the live QR preview and printable card.
+       */
+      function updatePreview() {
+        checkColorContrast();
+
+        const name = el.placeName.value.trim();
+        const address = el.placeAddress.value.trim();
+        const fg = el.fgColor.value;
+        const bg = el.bgColor.value;
+
+        const { payload, mapsUrl, label, coords } = buildPayload();
+        currentPayload = payload;
+        currentMapsUrl = mapsUrl;
+
+        // Update printable card text
+        el.cardName.textContent = name || (coords.hasBoth ? 'Pinned Location' : 'Your Location');
+        el.cardAddress.textContent = address || (coords.hasBoth ? 'Scan the QR code to open in maps' : 'Enter coordinates or an address to generate a QR code');
+        el.cardCoords.textContent = coords.hasBoth
+          ? `${coords.latNum.toFixed(6)}, ${coords.lngNum.toFixed(6)}`
+          : 'No coordinates specified';
+        el.cardFormat.textContent = label || '—';
+        el.payloadPreview.value = payload;
+
+        if (!payload) {
+          currentQrInstance = null;
+          el.qrWrapper.style.backgroundColor = '';
+          el.qrContainer.innerHTML = '<p class="text-sm text-slate-400">Enter valid coordinates or an address to preview</p>';
+          setActionsEnabled(false, coords.hasBoth);
+          return;
+        }
+
+        try {
+          const qr = qrcode(0, 'M'); // auto version, Medium error correction
+          qr.addData(payload);
+          qr.make();
+          currentQrInstance = qr;
+
+          const svg = createSvgString(qr, 240, fg, bg);
+          el.qrWrapper.style.backgroundColor = bg;
+          el.qrContainer.innerHTML = svg;
+          setActionsEnabled(true, coords.hasBoth);
+        } catch (err) {
+          currentQrInstance = null;
+          el.qrContainer.innerHTML = '<p class="text-sm text-red-500">Data too long for QR code.</p>';
+          setActionsEnabled(false, coords.hasBoth);
+        }
+      }
+
+      /**
+       * Generate safe filename prefix from place name.
+       */
+      function getSafeFilename(ext) {
+        const raw = (el.placeName.value.trim() || 'location-qr')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '');
+        return `${raw || 'location-qr'}.${ext}`;
+      }
+
+      /**
+       * Trigger file download via anchor element.
+       */
+      function triggerDownload(href, filename) {
+        const a = document.createElement('a');
+        a.href = href;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+
+      /**
+       * Download QR as SVG.
+       */
+      function downloadSvg() {
+        if (!currentQrInstance) return;
+        const size = parseInt(el.qrSize.value, 10) || DEFAULTS.size;
+        const svgStr = createSvgString(currentQrInstance, size, el.fgColor.value, el.bgColor.value);
+        const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        triggerDownload(url, getSafeFilename('svg'));
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Downloaded SVG file', 'success');
+      }
+
+      /**
+       * Download QR as PNG or JPG rendered onto an offscreen canvas.
+       */
+      function downloadRaster(format) {
+        if (!currentQrInstance) return;
+        const size = parseInt(el.qrSize.value, 10) || DEFAULTS.size;
+        const count = currentQrInstance.getModuleCount();
+        const margin = 4;
+        const totalModules = count + margin * 2;
+        const cellSize = size / totalModules;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        // Fill background
+        ctx.fillStyle = el.bgColor.value;
+        ctx.fillRect(0, 0, size, size);
+
+        // Draw modules
+        ctx.fillStyle = el.fgColor.value;
+        for (let r = 0; r < count; r++) {
+          for (let c = 0; c < count; c++) {
+            if (currentQrInstance.isDark(r, c)) {
+              const x = Math.floor((c + margin) * cellSize);
+              const y = Math.floor((r + margin) * cellSize);
+              const w = Math.ceil((c + margin + 1) * cellSize) - x;
+              const h = Math.ceil((r + margin + 1) * cellSize) - y;
+              ctx.fillRect(x, y, w, h);
+            }
+          }
+        }
+
+        const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+        const dataUrl = canvas.toDataURL(mime, format === 'jpg' ? 0.95 : undefined);
+        triggerDownload(dataUrl, getSafeFilename(format));
+        showToast(`Downloaded ${format.toUpperCase()} file`, 'success');
+      }
+
+      /**
+       * Extract latitude & longitude from a pasted Google Maps URL.
+       */
+      function extractCoordinatesFromLink() {
+        const raw = el.mapsLink.value.trim();
+        if (!raw) {
+          showToast('Please paste a Google Maps link first.', 'warning');
+          return;
+        }
+
+        if (/maps\.app\.goo\.gl|goo\.gl\/maps/i.test(raw)) {
+          el.linkFeedback.textContent = 'Short links cannot be expanded in-browser for privacy. Open the link in a tab, copy the full URL, and paste it here.';
+          el.linkFeedback.className = 'mt-1.5 text-xs text-amber-700';
+          showToast('Short Google Maps link detected', 'warning');
+          return;
+        }
+
+        const patterns = [
+          /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,            // .../@lat,lng,zoom
+          /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,         // ...!3dlat!4dlng
+          /[?&](?:q|query|ll|destination)=(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)/i, // ?q=lat,lng
+          /^(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)$/        // plain "lat, lng"
+        ];
+
+        for (const regex of patterns) {
+          const match = raw.match(regex);
+          if (match) {
+            const lat = parseFloat(match[1]);
+            const lng = parseFloat(match[2]);
+            if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+              el.lat.value = lat.toFixed(6).replace(/\.?0+$/, '');
+              el.lng.value = lng.toFixed(6).replace(/\.?0+$/, '');
+              el.linkFeedback.textContent = `Extracted coordinates: ${el.lat.value}, ${el.lng.value}`;
+              el.linkFeedback.className = 'mt-1.5 text-xs text-emerald-700';
+              showToast('Coordinates extracted successfully', 'success');
+              updatePreview();
+              return;
+            }
+          }
+        }
+
+        el.linkFeedback.textContent = 'Could not find coordinates in that link. Make sure it contains @lat,lng or ?q=lat,lng.';
+        el.linkFeedback.className = 'mt-1.5 text-xs text-red-600';
+        showToast('No coordinates found in link', 'error');
+      }
+
+      /**
+       * Use browser Geolocation API to fill current coordinates.
+       */
+      function useCurrentLocation() {
+        if (!navigator.geolocation) {
+          showToast('Geolocation is not supported by your browser.', 'error');
+          return;
+        }
+
+        el.btnGeolocate.disabled = true;
+        el.geolocateLabel.textContent = 'Locating…';
+
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            el.lat.value = pos.coords.latitude.toFixed(6);
+            el.lng.value = pos.coords.longitude.toFixed(6);
+            if (!el.placeName.value.trim()) {
+              el.placeName.value = 'My Current Location';
+            }
+            el.btnGeolocate.disabled = false;
+            el.geolocateLabel.textContent = 'Use My Current Location';
+            showToast('Current location loaded', 'success');
+            updatePreview();
+          },
+          (err) => {
+            el.btnGeolocate.disabled = false;
+            el.geolocateLabel.textContent = 'Use My Current Location';
+            let msg = 'Unable to retrieve your location.';
+            if (err.code === err.PERMISSION_DENIED) {
+              msg = 'Location permission denied. Please allow access in your browser settings.';
+            } else if (err.code === err.POSITION_UNAVAILABLE) {
+              msg = 'Location information is unavailable right now.';
+            } else if (err.code === err.TIMEOUT) {
+              msg = 'Location request timed out. Please try again.';
+            }
+            showToast(msg, 'error');
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+        );
+      }
+
+      /**
+       * Sync hex input and color picker cleanly.
+       */
+      function syncColorInputs(colorEl, hexEl) {
+        colorEl.addEventListener('input', () => {
+          hexEl.value = colorEl.value;
+          updatePreview();
+        });
+        hexEl.addEventListener('input', () => {
+          const val = hexEl.value.trim();
+          if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+            colorEl.value = val;
+            updatePreview();
+          }
+        });
+      }
+
+      // Bind events
+      [el.placeName, el.placeAddress, el.lat, el.lng].forEach((input) => {
+        input.addEventListener('input', updatePreview);
+      });
+
+      document.querySelectorAll('input[name="payload-format"]').forEach((radio) => {
+        radio.addEventListener('change', updatePreview);
+      });
+
+      el.qrSize.addEventListener('input', () => {
+        el.qrSizeValue.textContent = `${el.qrSize.value} × ${el.qrSize.value} px`;
+      });
+
+      syncColorInputs(el.fgColor, el.fgHex);
+      syncColorInputs(el.bgColor, el.bgHex);
+
+      el.btnExtract.addEventListener('click', extractCoordinatesFromLink);
+      el.mapsLink.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          extractCoordinatesFromLink();
+        }
+      });
+
+      el.btnGeolocate.addEventListener('click', useCurrentLocation);
+
+      el.btnDlPng.addEventListener('click', () => downloadRaster('png'));
+      el.btnDlJpg.addEventListener('click', () => downloadRaster('jpg'));
+      el.btnDlSvg.addEventListener('click', downloadSvg);
+      el.btnPrint.addEventListener('click', () => window.print());
+
+      el.btnCopyPayload.addEventListener('click', () => copyText(currentPayload, 'Payload'));
+      el.btnCopyLink.addEventListener('click', () => copyText(currentMapsUrl || currentPayload, 'Location link'));
+      el.btnCopyCoords.addEventListener('click', () => {
+        const c = getValidatedCoords();
+        if (c.hasBoth) {
+          copyText(`${c.latNum.toFixed(6)}, ${c.lngNum.toFixed(6)}`, 'Coordinates');
+        }
+      });
+
+      el.btnSample.addEventListener('click', () => {
+        el.placeName.value = SAMPLE_LOCATION.name;
+        el.placeAddress.value = SAMPLE_LOCATION.address;
+        el.lat.value = SAMPLE_LOCATION.lat;
+        el.lng.value = SAMPLE_LOCATION.lng;
+        el.mapsLink.value = '';
+        el.linkFeedback.className = 'mt-1.5 text-xs text-slate-500';
+        el.linkFeedback.innerHTML = 'Supports standard Google Maps URLs containing <code class="bg-slate-100 px-1 rounded">@lat,lng</code>, <code class="bg-slate-100 px-1 rounded">?q=lat,lng</code>, or <code class="bg-slate-100 px-1 rounded">!3dlat!4dlng</code>.';
+        updatePreview();
+        showToast('Sample location loaded', 'info');
+      });
+
+      el.btnClear.addEventListener('click', () => {
+        el.placeName.value = '';
+        el.placeAddress.value = '';
+        el.lat.value = '';
+        el.lng.value = '';
+        el.mapsLink.value = '';
+        updatePreview();
+        showToast('Cleared location fields', 'info');
+      });
+
+      el.btnReset.addEventListener('click', () => {
+        el.qrSize.value = DEFAULTS.size;
+        el.qrSizeValue.textContent = `${DEFAULTS.size} × ${DEFAULTS.size} px`;
+        el.fgColor.value = DEFAULTS.fg;
+        el.fgHex.value = DEFAULTS.fg;
+        el.bgColor.value = DEFAULTS.bg;
+        el.bgHex.value = DEFAULTS.bg;
+        const defaultRadio = document.querySelector(`input[name="payload-format"][value="${DEFAULTS.format}"]`);
+        if (defaultRadio) defaultRadio.checked = true;
+        updatePreview();
+        showToast('Options reset to defaults', 'info');
+      });
+
+      // Initialize with sample location so users see a live QR immediately
+      el.placeName.value = SAMPLE_LOCATION.name;
+      el.placeAddress.value = SAMPLE_LOCATION.address;
+      el.lat.value = SAMPLE_LOCATION.lat;
+      el.lng.value = SAMPLE_LOCATION.lng;
+      updatePreview();
+    })();
+  </script>
+</body>
+</html>

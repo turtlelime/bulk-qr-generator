@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Event QR Code Generator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- qrcode-generator library (supports reliable Canvas & SVG output) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Smooth custom scrollbar and print rules */
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        /* Focus visibility for keyboard accessibility */
+        input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible {
+            outline: 2px solid #4f46e5;
+            outline-offset: 2px;
+        }
+        /* Ensure SVG QR scales crisply */
+        #qr-container svg {
+            display: block;
+            width: 100%;
+            height: 100%;
+            max-width: 100%;
+            max-height: 100%;
+        }
+        /* Print styles: hide UI controls and print only the invitation card */
+        @media print {
+            body {
+                background: #ffffff !important;
+                color: #000000 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-only-container {
+                width: 100% !important;
+                max-width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                box-shadow: none !important;
+                border: none !important;
+            }
+            #invitation-card {
+                box-shadow: none !important;
+                border: 2px solid #1e293b !important;
+                max-width: 540px !important;
+                margin: 24px auto !important;
+                page-break-inside: avoid;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+    <!-- Toast Notification Banner (No alert() used) -->
+    <div id="toast" role="status" aria-live="polite" class="no-print fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 text-sm font-medium border border-slate-700">
+            <svg id="toast-icon" class="w-4 h-4 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path>
+            </svg>
+            <span id="toast-message">Action completed</span>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                        <line x1="16" y1="2" x2="16" y2="6"></line>
+                        <line x1="8" y1="2" x2="8" y2="6"></line>
+                        <line x1="3" y1="10" x2="21" y2="10"></line>
+                        <path d="M8 14h2v2H8zm6 0h2v2h-2zm-3 3h2v2h-2z" fill="currentColor" stroke="none"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">Event QR Code Generator</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">iCalendar (.ics) VEVENT &amp; Printable Invitation Card</p>
+                </div>
+            </div>
+
+            <!-- Quick Utility Actions -->
+            <div class="flex items-center gap-2">
+                <button type="button" id="btn-sample" class="px-3 py-2 text-xs sm:text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors">
+                    Load Sample
+                </button>
+                <button type="button" id="btn-clear" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors">
+                    Clear
+                </button>
+                <button type="button" id="btn-reset" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors hidden sm:inline-flex">
+                    Reset
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+
+            <!-- Left Column: Event Form & Customization -->
+            <section class="no-print lg:col-span-7 space-y-6" aria-label="Event Details Form">
+
+                <!-- Validation Error Alert -->
+                <div id="validation-banner" role="alert" class="hidden bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 flex items-start gap-3">
+                    <svg class="w-5 h-5 text-red-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"></path>
+                    </svg>
+                    <div class="text-sm">
+                        <p class="font-semibold">Please check your event dates</p>
+                        <p id="validation-text" class="mt-0.5 text-red-700"></p>
+                    </div>
+                </div>
+
+                <!-- Event Details Card -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <h2 class="text-base font-semibold text-slate-900">Event Details</h2>
+                        <span class="text-xs font-medium text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">RFC 5545 Compliant</span>
+                    </div>
+
+                    <form id="event-form" class="space-y-4" novalidate>
+                        <!-- Event Title & Organiser -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div class="sm:col-span-2">
+                                <label for="event-title" class="block text-sm font-medium text-slate-700 mb-1">
+                                    Event Title <span class="text-red-500">*</span>
+                                </label>
+                                <input type="text" id="event-title" name="title" required placeholder="e.g., Annual Tech Meetup 2027"
+                                    class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500">
+                            </div>
+
+                            <div class="sm:col-span-2">
+                                <label for="event-organiser" class="block text-sm font-medium text-slate-700 mb-1">
+                                    Organiser
+                                </label>
+                                <input type="text" id="event-organiser" name="organiser" placeholder="e.g., Gujarat Dev Community"
+                                    class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500">
+                            </div>
+                        </div>
+
+                        <!-- All-day Toggle & Time Zone -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end pt-1">
+                            <div>
+                                <label for="event-timezone" class="block text-sm font-medium text-slate-700 mb-1">
+                                    Time Zone
+                                </label>
+                                <select id="event-timezone" name="timezone"
+                                    class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 bg-white focus:border-indigo-500">
+                                    <option value="Asia/Kolkata">Asia/Kolkata (IST, UTC+05:30)</option>
+                                    <option value="UTC">UTC (Coordinated Universal Time)</option>
+                                    <option value="Asia/Dubai">Asia/Dubai (GST, UTC+04:00)</option>
+                                    <option value="Asia/Singapore">Asia/Singapore (SGT, UTC+08:00)</option>
+                                    <option value="Asia/Tokyo">Asia/Tokyo (JST, UTC+09:00)</option>
+                                    <option value="Europe/London">Europe/London (GMT/BST)</option>
+                                    <option value="Europe/Paris">Europe/Paris (CET/CEST)</option>
+                                    <option value="America/New_York">America/New_York (ET)</option>
+                                    <option value="America/Chicago">America/Chicago (CT)</option>
+                                    <option value="America/Los_Angeles">America/Los_Angeles (PT)</option>
+                                    <option value="Australia/Sydney">Australia/Sydney (AEST/AEDT)</option>
+                                </select>
+                            </div>
+
+                            <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5">
+                                <label for="event-allday" class="text-sm font-medium text-slate-700 cursor-pointer select-none">
+                                    All-day event
+                                </label>
+                                <input type="checkbox" id="event-allday" name="allday"
+                                    class="w-5 h-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                            </div>
+                        </div>
+
+                        <!-- Start Date/Time & End Date/Time -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="event-start-date" class="block text-sm font-medium text-slate-700 mb-1">Start Date</label>
+                                <input type="date" id="event-start-date" name="startDate"
+                                    class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500">
+                            </div>
+                            <div id="start-time-wrapper">
+                                <label for="event-start-time" class="block text-sm font-medium text-slate-700 mb-1">Start Time</label>
+                                <input type="time" id="event-start-time" name="startTime"
+                                    class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500">
+                            </div>
+
+                            <div>
+                                <label for="event-end-date" class="block text-sm font-medium text-slate-700 mb-1">End Date</label>
+                                <input type="date" id="event-end-date" name="endDate"
+                                    class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500">
+                            </div>
+                            <div id="end-time-wrapper">
+                                <label for="event-end-time" class="block text-sm font-medium text-slate-700 mb-1">End Time</label>
+                                <input type="time" id="event-end-time" name="endTime"
+                                    class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500">
+                            </div>
+                        </div>
+
+                        <!-- Location -->
+                        <div>
+                            <label for="event-location" class="block text-sm font-medium text-slate-700 mb-1">
+                                Location / Venue
+                            </label>
+                            <input type="text" id="event-location" name="location" placeholder="e.g., Community Hall, Anand, Gujarat"
+                                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500">
+                        </div>
+
+                        <!-- Event URL -->
+                        <div>
+                            <label for="event-url" class="block text-sm font-medium text-slate-700 mb-1">
+                                Event URL (Optional)
+                            </label>
+                            <input type="url" id="event-url" name="url" placeholder="https://example.com/event"
+                                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500">
+                        </div>
+
+                        <!-- Description -->
+                        <div>
+                            <label for="event-description" class="block text-sm font-medium text-slate-700 mb-1">
+                                Description / Notes
+                            </label>
+                            <textarea id="event-description" name="description" rows="3" placeholder="Add agenda, dress code, RSVP instructions, or parking details..."
+                                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 resize-y"></textarea>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- QR Appearance & Encoding Options -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+                    <h2 class="text-base font-semibold text-slate-900 border-b border-slate-100 pb-3">QR Style &amp; Export Options</h2>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <!-- Download Size -->
+                        <div>
+                            <label for="qr-size" class="block text-sm font-medium text-slate-700 mb-1">Export Size</label>
+                            <select id="qr-size" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white focus:border-indigo-500">
+                                <option value="512">512 × 512 px (Standard)</option>
+                                <option value="1024" selected>1024 × 1024 px (High Res)</option>
+                                <option value="2048">2048 × 2048 px (Print Poster)</option>
+                            </select>
+                        </div>
+
+                        <!-- Foreground Color -->
+                        <div>
+                            <label for="qr-fg-color" class="block text-sm font-medium text-slate-700 mb-1">QR Colour</label>
+                            <div class="flex items-center gap-2 border border-slate-300 rounded-xl px-2.5 py-1.5 bg-white">
+                                <input type="color" id="qr-fg-color" value="#1e1b4b" class="w-8 h-8 rounded cursor-pointer border-0 bg-transparent p-0">
+                                <span id="qr-fg-hex" class="text-xs font-mono text-slate-600 uppercase">#1E1B4B</span>
+                            </div>
+                        </div>
+
+                        <!-- Background Color -->
+                        <div>
+                            <label for="qr-bg-color" class="block text-sm font-medium text-slate-700 mb-1">Background</label>
+                            <div class="flex items-center gap-2 border border-slate-300 rounded-xl px-2.5 py-1.5 bg-white">
+                                <input type="color" id="qr-bg-color" value="#ffffff" class="w-8 h-8 rounded cursor-pointer border-0 bg-transparent p-0">
+                                <span id="qr-bg-hex" class="text-xs font-mono text-slate-600 uppercase">#FFFFFF</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Time Encoding Format -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs text-slate-600">
+                        <label class="inline-flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" id="use-utc" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                            <span>Convert timed events to <strong>UTC (Z)</strong> for maximum phone scanner compatibility</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Expandable Raw iCalendar Payload Inspector -->
+                <details class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden group">
+                    <summary class="px-5 py-3.5 text-sm font-medium text-slate-700 cursor-pointer hover:bg-slate-50 flex items-center justify-between select-none">
+                        <span>Inspect Raw iCalendar (.ics) VEVENT Payload</span>
+                        <svg class="w-4 h-4 text-slate-400 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
+                        </svg>
+                    </summary>
+                    <div class="px-5 pb-4 pt-1 border-t border-slate-100 bg-slate-50">
+                        <pre id="ics-preview" class="text-xs font-mono text-slate-700 whitespace-pre-wrap break-all leading-relaxed max-h-60 overflow-y-auto p-3 bg-white rounded-lg border border-slate-200"></pre>
+                    </div>
+                </details>
+            </section>
+
+            <!-- Right Column: Live Preview & Printable Invitation Card -->
+            <section class="lg:col-span-5 lg:sticky lg:top-24 print-only-container space-y-5" aria-label="Live QR Preview and Invitation Card">
+
+                <!-- Printable Event Invitation Card -->
+                <div id="invitation-card" class="bg-white rounded-2xl border border-slate-200 shadow-md overflow-hidden">
+                    <!-- Top Accent Bar -->
+                    <div id="card-accent-bar" class="h-2.5 w-full bg-indigo-600"></div>
+
+                    <div class="p-6 sm:p-7 text-center space-y-5">
+                        <!-- Event Title & Organiser -->
+                        <div class="space-y-1.5">
+                            <p id="card-eyebrow" class="text-xs font-semibold uppercase tracking-widest text-indigo-600">You're Invited</p>
+                            <h2 id="card-title" class="text-2xl font-extrabold text-slate-900 leading-tight break-words">
+                                Annual Tech Meetup 2027
+                            </h2>
+                            <p id="card-organiser" class="text-sm font-medium text-slate-500">
+                                Hosted by Gujarat Dev Community
+                            </p>
+                        </div>
+
+                        <!-- QR Code Display Box -->
+                        <div class="flex flex-col items-center justify-center">
+                            <div id="qr-frame" class="p-4 rounded-2xl border border-slate-200 shadow-inner bg-white transition-colors">
+                                <div id="qr-container" class="w-48 h-48 sm:w-56 sm:h-56 flex items-center justify-center mx-auto" aria-label="Event QR Code"></div>
+                            </div>
+                            <p class="mt-2.5 text-xs font-medium text-slate-500 flex items-center gap-1.5">
+                                <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm14 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"></path>
+                                </svg>
+                                Scan with phone camera to add to calendar
+                            </p>
+                        </div>
+
+                        <!-- Event Details Summary Grid -->
+                        <div class="text-left bg-slate-50 rounded-xl p-4 space-y-2.5 border border-slate-100 text-sm">
+                            <!-- Date & Time -->
+                            <div class="flex items-start gap-3">
+                                <svg class="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                                </svg>
+                                <div>
+                                    <p id="card-datetime" class="font-semibold text-slate-900"></p>
+                                    <p id="card-timezone" class="text-xs text-slate-500"></p>
+                                </div>
+                            </div>
+
+                            <!-- Location -->
+                            <div id="card-location-row" class="flex items-start gap-3">
+                                <svg class="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                </svg>
+                                <p id="card-location" class="text-slate-700 break-words"></p>
+                            </div>
+
+                            <!-- URL -->
+                            <div id="card-url-row" class="flex items-start gap-3">
+                                <svg class="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path>
+                                </svg>
+                                <p id="card-url" class="text-indigo-700 underline break-all text-xs sm:text-sm"></p>
+                            </div>
+
+                            <!-- Description -->
+                            <div id="card-desc-row" class="pt-2 border-t border-slate-200/70">
+                                <p id="card-description" class="text-xs sm:text-sm text-slate-600 whitespace-pre-line break-words leading-relaxed"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Download & Export Actions -->
+                <div class="no-print bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+                    <!-- QR Image Downloads -->
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" id="btn-dl-png" class="flex items-center justify-center gap-1.5 px-3 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl transition-colors shadow-sm">
+                            PNG
+                        </button>
+                        <button type="button" id="btn-dl-jpg" class="flex items-center justify-center gap-1.5 px-3 py-2.5 bg-slate-800 hover:bg-slate-900 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl transition-colors shadow-sm">
+                            JPG
+                        </button>
+                        <button type="button" id="btn-dl-svg" class="flex items-center justify-center gap-1.5 px-3 py-2.5 bg-white hover:bg-slate-50 border border-slate-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-800 text-sm font-semibold rounded-xl transition-colors">
+                            SVG
+                        </button>
+                    </div>
+
+                    <!-- Calendar & Card Actions -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <button type="button" id="btn-dl-ics" class="flex items-center justify-center gap-1.5 px-3 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-medium rounded-xl transition-colors">
+                            Download .ics
+                        </button>
+                        <button type="button" id="btn-print" class="flex items-center justify-center gap-1.5 px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-medium rounded-xl transition-colors">
+                            Print Card
+                        </button>
+                        <button type="button" id="btn-copy" class="flex items-center justify-center gap-1.5 px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-medium rounded-xl transition-colors">
+                            Copy Details
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- How to Use & Privacy Note Section -->
+        <section class="no-print mt-10 grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="md:col-span-2 bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
+                <h2 class="text-base font-bold text-slate-900">How to use</h2>
+                <ol class="list-decimal list-inside space-y-2 text-sm text-slate-600 leading-relaxed">
+                    <li>Enter your <strong>event title, date, time, and location</strong> in the form (defaults to <span class="font-medium text-slate-800">Asia/Kolkata</span>).</li>
+                    <li>Toggle <strong>All-day event</strong> for full-day occasions, or keep <strong>UTC (Z)</strong> enabled for seamless cross-device scanning.</li>
+                    <li>Customise the QR code colours and export resolution, then inspect the live printable invitation card.</li>
+                    <li>Download as <strong>PNG, JPG, or SVG</strong> for flyers and slides, grab the <strong>.ics file</strong> for email invites, or click <strong>Print Card</strong>.</li>
+                </ol>
+            </div>
+
+            <div class="bg-indigo-50/70 rounded-2xl border border-indigo-100 p-6 flex flex-col justify-between space-y-3">
+                <div class="space-y-2">
+                    <div class="flex items-center gap-2 text-indigo-800 font-bold text-sm">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
+                        </svg>
+                        100% Private &amp; In-Browser
+                    </div>
+                    <p class="text-xs sm:text-sm text-indigo-900/80 leading-relaxed">
+                        This tool runs entirely inside your browser. No event details, personal data, or generated QR codes are ever uploaded, tracked, or stored on any server.
+                    </p>
+                </div>
+                <p class="text-[11px] text-indigo-700/70 font-medium">No account or backend required.</p>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // DOM Elements
+            const els = {
+                title: document.getElementById('event-title'),
+                organiser: document.getElementById('event-organiser'),
+                timezone: document.getElementById('event-timezone'),
+                allday: document.getElementById('event-allday'),
+                startDate: document.getElementById('event-start-date'),
+                startTime: document.getElementById('event-start-time'),
+                endDate: document.getElementById('event-end-date'),
+                endTime: document.getElementById('event-end-time'),
+                startTimeWrap: document.getElementById('start-time-wrapper'),
+                endTimeWrap: document.getElementById('end-time-wrapper'),
+                location: document.getElementById('event-location'),
+                url: document.getElementById('event-url'),
+                description: document.getElementById('event-description'),
+                qrSize: document.getElementById('qr-size'),
+                qrFg: document.getElementById('qr-fg-color'),
+                qrBg: document.getElementById('qr-bg-color'),
+                qrFgHex: document.getElementById('qr-fg-hex'),
+                qrBgHex: document.getElementById('qr-bg-hex'),
+                useUtc: document.getElementById('use-utc'),
+                // Validation
+                valBanner: document.getElementById('validation-banner'),
+                valText: document.getElementById('validation-text'),
+                // Preview & Card
+                qrContainer: document.getElementById('qr-container'),
+                qrFrame: document.getElementById('qr-frame'),
+                cardAccent: document.getElementById('card-accent-bar'),
+                cardEyebrow: document.getElementById('card-eyebrow'),
+                cardTitle: document.getElementById('card-title'),
+                cardOrganiser: document.getElementById('card-organiser'),
+                cardDateTime: document.getElementById('card-datetime'),
+                cardTimezone: document.getElementById('card-timezone'),
+                cardLocRow: document.getElementById('card-location-row'),
+                cardLocation: document.getElementById('card-location'),
+                cardUrlRow: document.getElementById('card-url-row'),
+                cardUrl: document.getElementById('card-url'),
+                cardDescRow: document.getElementById('card-desc-row'),
+                cardDescription: document.getElementById('card-description'),
+                icsPreview: document.getElementById('ics-preview'),
+                // Buttons
+                btnSample: document.getElementById('btn-sample'),
+                btnClear: document.getElementById('btn-clear'),
+                btnReset: document.getElementById('btn-reset'),
+                btnDlPng: document.getElementById('btn-dl-png'),
+                btnDlJpg: document.getElementById('btn-dl-jpg'),
+                btnDlSvg: document.getElementById('btn-dl-svg'),
+                btnDlIcs: document.getElementById('btn-dl-ics'),
+                btnPrint: document.getElementById('btn-print'),
+                btnCopy: document.getElementById('btn-copy'),
+                // Toast
+                toast: document.getElementById('toast'),
+                toastMsg: document.getElementById('toast-message'),
+                toastIcon: document.getElementById('toast-icon')
+            };
+
+            let currentQr = null;
+            let currentIcsPayload = '';
+            let isValid = true;
+            let toastTimer = null;
+
+            // Show subtle notification toast
+            function showToast(message, isError = false) {
+                clearTimeout(toastTimer);
+                els.toastMsg.textContent = message;
+                if (isError) {
+                    els.toastIcon.className = 'w-4 h-4 text-red-400 shrink-0';
+                    els.toastIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>';
+                } else {
+                    els.toastIcon.className = 'w-4 h-4 text-emerald-400 shrink-0';
+                    els.toastIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path>';
+                }
+                els.toast.classList.remove('translate-y-20', 'opacity-0');
+                toastTimer = setTimeout(() => {
+                    els.toast.classList.add('translate-y-20', 'opacity-0');
+                }, 2800);
+            }
+
+            // Escape text according to RFC 5545 iCalendar rules
+            function escapeICS(value) {
+                if (!value) return '';
+                return String(value)
+                    .replace(/\\/g, '\\\\')
+                    .replace(/;/g, '\\;')
+                    .replace(/,/g, '\\,')
+                    .replace(/\r?\n/g, '\\n');
+            }
+
+            // Fold lines longer than 75 octets per RFC 5545
+            function foldICSLine(line) {
+                if (line.length <= 75) return line;
+                const chunks = [];
+                let i = 0;
+                chunks.push(line.slice(0, 75));
+                i = 75;
+                while (i < line.length) {
+                    chunks.push(' ' + line.slice(i, i + 74));
+                    i += 74;
+                }
+                return chunks.join('\r\n');
+            }
+
+            // Zero-pad helper
+            function pad2(n) {
+                return String(n).padStart(2, '0');
+            }
+
+            // Get UTC Date object representing a local date/time in a specific IANA timezone
+            function zonedTimeToUtcDate(dateStr, timeStr, timeZone) {
+                const [y, m, d] = dateStr.split('-').map(Number);
+                const [hh, mm] = (timeStr || '00:00').split(':').map(Number);
+                const approxUtcMs = Date.UTC(y, m - 1, d, hh, mm, 0);
+
+                if (timeZone === 'UTC') {
+                    return new Date(approxUtcMs);
+                }
+
+                try {
+                    const fmt = new Intl.DateTimeFormat('en-US', {
+                        timeZone,
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                        hour12: false
+                    });
+                    const parts = fmt.formatToParts(new Date(approxUtcMs));
+                    const get = (t) => Number(parts.find(p => p.type === t).value);
+                    const tzHour = get('hour') === 24 ? 0 : get('hour');
+                    const asUtcMs = Date.UTC(get('year'), get('month') - 1, get('day'), tzHour, get('minute'), get('second'));
+                    const offsetMs = asUtcMs - approxUtcMs;
+                    return new Date(approxUtcMs - offsetMs);
+                } catch (err) {
+                    return new Date(y, m - 1, d, hh, mm, 0);
+                }
+            }
+
+            // Format Date to RFC 5545 UTC timestamp: YYYYMMDDTHHMMSSZ
+            function formatICSUtc(dateObj) {
+                return (
+                    dateObj.getUTCFullYear() +
+                    pad2(dateObj.getUTCMonth() + 1) +
+                    pad2(dateObj.getUTCDate()) +
+                    'T' +
+                    pad2(dateObj.getUTCHours()) +
+                    pad2(dateObj.getUTCMinutes()) +
+                    pad2(dateObj.getUTCSeconds()) +
+                    'Z'
+                );
+            }
+
+            // Format local date/time string: YYYYMMDDTHHMMSS
+            function formatICSLocal(dateStr, timeStr) {
+                const [y, m, d] = dateStr.split('-');
+                const [hh, mm] = (timeStr || '00:00').split(':');
+                return `${y}${m}${d}T${hh}${mm}00`;
+            }
+
+            // Format YYYY-MM-DD as YYYYMMDD and support adding days (for exclusive DTEND in all-day events)
+            function formatICSDate(dateStr, addDays = 0) {
+                const [y, m, d] = dateStr.split('-').map(Number);
+                const dt = new Date(Date.UTC(y, m - 1, d + addDays));
+                return (
+                    dt.getUTCFullYear() +
+                    pad2(dt.getUTCMonth() + 1) +
+                    pad2(dt.getUTCDate())
+                );
+            }
+
+            // Format human-readable date for invitation card
+            function formatDisplayDate(dateStr) {
+                if (!dateStr) return '';
+                const [y, m, d] = dateStr.split('-').map(Number);
+                const dt = new Date(Date.UTC(y, m - 1, d));
+                return dt.toLocaleDateString('en-IN', {
+                    weekday: 'short',
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                    timeZone: 'UTC'
+                });
+            }
+
+            function formatDisplayTime(timeStr) {
+                if (!timeStr) return '';
+                const [h, m] = timeStr.split(':').map(Number);
+                const suffix = h >= 12 ? 'PM' : 'AM';
+                const hour12 = h % 12 || 12;
+                return `${hour12}:${pad2(m)} ${suffix}`;
+            }
+
+            // Populate Sample Event
+            function loadSample() {
+                els.title.value = 'Annual Tech & Design Meetup';
+                els.organiser.value = 'Gujarat Dev Community';
+                els.timezone.value = 'Asia/Kolkata';
+                els.allday.checked = false;
+                els.startDate.value = '2027-01-16';
+                els.startTime.value = '10:30';
+                els.endDate.value = '2027-01-16';
+                els.endTime.value = '13:30';
+                els.location.value = 'Innovation Hub Auditorium, Anand, Gujarat';
+                els.url.value = 'https://example.com/tech-meetup';
+                els.description.value = 'Join fellow developers and designers for lightning talks, demos, and networking. Refreshments included.';
+                els.qrFg.value = '#1e1b4b';
+                els.qrBg.value = '#ffffff';
+                els.useUtc.checked = true;
+                updateAll();
+            }
+
+            // Reset to clean defaults
+            function resetDefaults() {
+                const now = new Date();
+                const tomorrow = new Date(now.getTime() + 86400000);
+                const dStr = `${tomorrow.getFullYear()}-${pad2(tomorrow.getMonth() + 1)}-${pad2(tomorrow.getDate())}`;
+
+                els.title.value = '';
+                els.organiser.value = '';
+                els.timezone.value = 'Asia/Kolkata';
+                els.allday.checked = false;
+                els.startDate.value = dStr;
+                els.startTime.value = '10:00';
+                els.endDate.value = dStr;
+                els.endTime.value = '11:30';
+                els.location.value = '';
+                els.url.value = '';
+                els.description.value = '';
+                els.qrSize.value = '1024';
+                els.qrFg.value = '#1e1b4b';
+                els.qrBg.value = '#ffffff';
+                els.useUtc.checked = true;
+                updateAll();
+            }
+
+            // Clear all text inputs
+            function clearAll() {
+                els.title.value = '';
+                els.organiser.value = '';
+                els.location.value = '';
+                els.url.value = '';
+                els.description.value = '';
+                updateAll();
+                showToast('Cleared event details');
+            }
+
+            // Build the RFC 5545 VEVENT payload
+            function buildICSPayload() {
+                const title = els.title.value.trim() || 'Untitled Event';
+                const organiser = els.organiser.value.trim();
+                const tz = els.timezone.value || 'Asia/Kolkata';
+                const isAllDay = els.allday.checked;
+                const sDate = els.startDate.value;
+                const sTime = els.startTime.value || '09:00';
+                const eDate = els.endDate.value || sDate;
+                const eTime = els.endTime.value || sTime;
+                const loc = els.location.value.trim();
+                const url = els.url.value.trim();
+                const desc = els.description.value.trim();
+                const useUtc = els.useUtc.checked;
+
+                const dtStamp = formatICSUtc(new Date());
+                const uid = `event-${sDate.replace(/-/g, '')}-${Math.abs(title.split('').reduce((a, c) => ((a << 5) - a) + c.charCodeAt(0), 0))}@eventqr.local`;
+
+                const lines = [
+                    'BEGIN:VCALENDAR',
+                    'VERSION:2.0',
+                    'PRODID:-//Event QR Code Generator//EN',
+                    'CALSCALE:GREGORIAN',
+                    'METHOD:PUBLISH',
+                    'BEGIN:VEVENT',
+                    `UID:${uid}`,
+                    `DTSTAMP:${dtStamp}`
+                ];
+
+                if (isAllDay) {
+                    lines.push(`DTSTART;VALUE=DATE:${formatICSDate(sDate, 0)}`);
+                    // In iCalendar, all-day DTEND is exclusive (add 1 day)
+                    lines.push(`DTEND;VALUE=DATE:${formatICSDate(eDate, 1)}`);
+                } else if (useUtc) {
+                    const startUtc = zonedTimeToUtcDate(sDate, sTime, tz);
+                    const endUtc = zonedTimeToUtcDate(eDate, eTime, tz);
+                    lines.push(`DTSTART:${formatICSUtc(startUtc)}`);
+                    lines.push(`DTEND:${formatICSUtc(endUtc)}`);
+                } else {
+                    lines.push(`DTSTART;TZID=${tz}:${formatICSLocal(sDate, sTime)}`);
+                    lines.push(`DTEND;TZID=${tz}:${formatICSLocal(eDate, eTime)}`);
+                }
+
+                lines.push(`SUMMARY:${escapeICS(title)}`);
+                if (loc) lines.push(`LOCATION:${escapeICS(loc)}`);
+                if (desc) lines.push(`DESCRIPTION:${escapeICS(desc)}`);
+                if (url) lines.push(`URL:${url}`);
+                if (organiser) lines.push(`ORGANIZER;CN=${escapeICS(organiser)}:mailto:noreply@eventqr.local`);
+
+                lines.push('END:VEVENT', 'END:VCALENDAR');
+
+                return lines.map(foldICSLine).join('\r\n');
+            }
+
+            // Validate date/time ordering
+            function validateEvent() {
+                const sDate = els.startDate.value;
+                const eDate = els.endDate.value;
+                const isAllDay = els.allday.checked;
+
+                if (!sDate || !eDate) {
+                    return { ok: false, msg: 'Please select both a start date and an end date.' };
+                }
+
+                if (isAllDay) {
+                    if (eDate < sDate) {
+                        return { ok: false, msg: 'End date must be on or after the start date.' };
+                    }
+                    return { ok: true, msg: '' };
+                }
+
+                const sTime = els.startTime.value || '00:00';
+                const eTime = els.endTime.value || '00:00';
+                const startVal = `${sDate}T${sTime}`;
+                const endVal = `${eDate}T${eTime}`;
+
+                if (endVal <= startVal) {
+                    return { ok: false, msg: 'End date & time must be after the start date & time.' };
+                }
+                return { ok: true, msg: '' };
+            }
+
+            // Set disabled state on export buttons
+            function setExportEnabled(enabled) {
+                [els.btnDlPng, els.btnDlJpg, els.btnDlSvg, els.btnDlIcs].forEach(b => {
+                    b.disabled = !enabled;
+                });
+            }
+
+            // Main UI & QR update loop
+            function updateAll() {
+                const isAllDay = els.allday.checked;
+                els.startTimeWrap.classList.toggle('hidden', isAllDay);
+                els.endTimeWrap.classList.toggle('hidden', isAllDay);
+
+                // Sync color hex labels & card accents
+                const fg = els.qrFg.value;
+                const bg = els.qrBg.value;
+                els.qrFgHex.textContent = fg.toUpperCase();
+                els.qrBgHex.textContent = bg.toUpperCase();
+                els.qrFrame.style.backgroundColor = bg;
+                els.cardAccent.style.backgroundColor = fg;
+                els.cardEyebrow.style.color = fg;
+
+                // Update printable card text
+                const title = els.title.value.trim() || 'Your Event Title';
+                const organiser = els.organiser.value.trim();
+                const loc = els.location.value.trim();
+                const url = els.url.value.trim();
+                const desc = els.description.value.trim();
+                const tz = els.timezone.value;
+
+                els.cardTitle.textContent = title;
+                els.cardOrganiser.textContent = organiser ? `Hosted by ${organiser}` : '';
+                els.cardOrganiser.classList.toggle('hidden', !organiser);
+
+                const sDate = els.startDate.value;
+                const eDate = els.endDate.value;
+                if (sDate) {
+                    if (isAllDay) {
+                        const range = (eDate && eDate !== sDate)
+                            ? `${formatDisplayDate(sDate)} – ${formatDisplayDate(eDate)}`
+                            : formatDisplayDate(sDate);
+                        els.cardDateTime.textContent = `${range} (All day)`;
+                    } else {
+                        const sTimeStr = formatDisplayTime(els.startTime.value);
+                        const eTimeStr = formatDisplayTime(els.endTime.value);
+                        if (eDate && eDate !== sDate) {
+                            els.cardDateTime.textContent = `${formatDisplayDate(sDate)}, ${sTimeStr} – ${formatDisplayDate(eDate)}, ${eTimeStr}`;
+                        } else {
+                            els.cardDateTime.textContent = `${formatDisplayDate(sDate)} · ${sTimeStr} – ${eTimeStr}`;
+                        }
+                    }
+                    els.cardTimezone.textContent = `Time zone: ${tz}`;
+                } else {
+                    els.cardDateTime.textContent = 'Select a date';
+                    els.cardTimezone.textContent = '';
+                }
+
+                els.cardLocation.textContent = loc;
+                els.cardLocRow.classList.toggle('hidden', !loc);
+
+                els.cardUrl.textContent = url;
+                els.cardUrlRow.classList.toggle('hidden', !url);
+
+                els.cardDescription.textContent = desc;
+                els.cardDescRow.classList.toggle('hidden', !desc);
+
+                // Validate dates
+                const validation = validateEvent();
+                isValid = validation.ok;
+                if (!validation.ok) {
+                    els.valBanner.classList.remove('hidden');
+                    els.valText.textContent = validation.msg;
+                    setExportEnabled(false);
+                    els.qrContainer.innerHTML = '<div class="text-xs text-red-600 font-medium p-4 text-center">Fix event dates to generate QR code</div>';
+                    els.icsPreview.textContent = '// Invalid date range';
+                    return;
+                }
+
+                els.valBanner.classList.add('hidden');
+                setExportEnabled(true);
+
+                // Build payload
+                currentIcsPayload = buildICSPayload();
+                els.icsPreview.textContent = currentIcsPayload;
+
+                // Generate QR using qrcode-generator
+                try {
+                    const qr = qrcode(0, 'M');
+                    qr.addData(currentIcsPayload);
+                    qr.make();
+                    currentQr = qr;
+
+                    // Render crisp SVG inside preview box
+                    const moduleCount = qr.getModuleCount();
+                    const svgMarkup = buildColoredSVG(qr, moduleCount, fg, bg, 256);
+                    els.qrContainer.innerHTML = svgMarkup;
+                } catch (err) {
+                    console.error('QR generation failed:', err);
+                    setExportEnabled(false);
+                    els.qrContainer.innerHTML = '<div class="text-xs text-red-600 font-medium p-4 text-center">Event text is too long for a single QR code. Please shorten the description.</div>';
+                }
+            }
+
+            // Build clean SVG string with custom fg/bg and quiet zone
+            function buildColoredSVG(qr, count, fg, bg, size) {
+                const margin = 4;
+                const total = count + margin * 2;
+                let rects = '';
+                for (let r = 0; r < count; r++) {
+                    for (let c = 0; c < count; c++) {
+                        if (qr.isDark(r, c)) {
+                            rects += `<rect x="${c + margin}" y="${r + margin}" width="1" height="1" fill="${fg}"/>`;
+                        }
+                    }
+                }
+                return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="${size}" height="${size}" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="${bg}"/>${rects}</svg>`;
+            }
+
+            // Trigger safe filename slug
+            function getFilenameSlug() {
+                const base = (els.title.value.trim() || 'event-qr')
+                    .toLowerCase()
+                    .replace(/[^a-z0-9]+/g, '-')
+                    .replace(/^-+|-+$/g, '');
+                return base || 'event-qr';
+            }
+
+            // Download blob helper
+            function triggerDownload(url, filename) {
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }
+
+            // Export PNG or JPG via Canvas
+            function downloadRaster(format) {
+                if (!currentQr || !isValid) return;
+                const size = parseInt(els.qrSize.value, 10) || 1024;
+                const fg = els.qrFg.value;
+                const bg = els.qrBg.value;
+                const count = currentQr.getModuleCount();
+                const margin = 4;
+                const total = count + margin * 2;
+
+                const canvas = document.createElement('canvas');
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+
+                ctx.fillStyle = bg;
+                ctx.fillRect(0, 0, size, size);
+
+                const cellSize = size / total;
+                ctx.fillStyle = fg;
+                for (let r = 0; r < count; r++) {
+                    for (let c = 0; c < count; c++) {
+                        if (currentQr.isDark(r, c)) {
+                            // Slight overlap prevents hairline gaps on scaled displays
+                            const x = Math.floor((c + margin) * cellSize);
+                            const y = Math.floor((r + margin) * cellSize);
+                            const w = Math.ceil(cellSize);
+                            const h = Math.ceil(cellSize);
+                            ctx.fillRect(x, y, w, h);
+                        }
+                    }
+                }
+
+                const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+                const dataUrl = canvas.toDataURL(mime, 0.95);
+                triggerDownload(dataUrl, `${getFilenameSlug()}.${format}`);
+                showToast(`Downloaded ${format.toUpperCase()} (${size}×${size})`);
+            }
+
+            // Export SVG
+            function downloadSvg() {
+                if (!currentQr || !isValid) return;
+                const size = parseInt(els.qrSize.value, 10) || 1024;
+                const svg = buildColoredSVG(currentQr, currentQr.getModuleCount(), els.qrFg.value, els.qrBg.value, size);
+                const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                triggerDownload(url, `${getFilenameSlug()}.svg`);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                showToast('Downloaded SVG vector file');
+            }
+
+            // Export .ics Calendar File
+            function downloadIcs() {
+                if (!currentIcsPayload || !isValid) return;
+                const blob = new Blob([currentIcsPayload], { type: 'text/calendar;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                triggerDownload(url, `${getFilenameSlug()}.ics`);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                showToast('Downloaded .ics calendar invite');
+            }
+
+            // Copy event details to clipboard (iframe-safe fallback using execCommand)
+            function copyEventDetails() {
+                const lines = [
+                    `Event: ${els.title.value.trim() || 'Untitled Event'}`,
+                    els.organiser.value.trim() ? `Organiser: ${els.organiser.value.trim()}` : null,
+                    `When: ${els.cardDateTime.textContent} (${els.timezone.value})`,
+                    els.location.value.trim() ? `Where: ${els.location.value.trim()}` : null,
+                    els.url.value.trim() ? `Link: ${els.url.value.trim()}` : null,
+                    els.description.value.trim() ? `\n${els.description.value.trim()}` : null
+                ].filter(Boolean).join('\n');
+
+                const textarea = document.createElement('textarea');
+                textarea.value = lines;
+                textarea.style.position = 'fixed';
+                textarea.style.opacity = '0';
+                document.body.appendChild(textarea);
+                textarea.select();
+                try {
+                    document.execCommand('copy');
+                    showToast('Event details copied to clipboard');
+                } catch (err) {
+                    showToast('Could not copy details', true);
+                }
+                document.body.removeChild(textarea);
+            }
+
+            // Wire up events
+            const inputs = [
+                els.title, els.organiser, els.timezone, els.allday,
+                els.startDate, els.startTime, els.endDate, els.endTime,
+                els.location, els.url, els.description,
+                els.qrSize, els.qrFg, els.qrBg, els.useUtc
+            ];
+            inputs.forEach(el => {
+                el.addEventListener('input', updateAll);
+                el.addEventListener('change', updateAll);
+            });
+
+            els.btnSample.addEventListener('click', () => {
+                loadSample();
+                showToast('Sample event loaded');
+            });
+            els.btnClear.addEventListener('click', clearAll);
+            els.btnReset.addEventListener('click', () => {
+                resetDefaults();
+                showToast('Reset to defaults');
+            });
+            els.btnDlPng.addEventListener('click', () => downloadRaster('png'));
+            els.btnDlJpg.addEventListener('click', () => downloadRaster('jpg'));
+            els.btnDlSvg.addEventListener('click', downloadSvg);
+            els.btnDlIcs.addEventListener('click', downloadIcs);
+            els.btnPrint.addEventListener('click', () => window.print());
+            els.btnCopy.addEventListener('click', copyEventDetails);
+
+            // Initialize with sample event so the user sees a working QR & invitation card immediately
+            loadSample();
+        })();
+    </script>
+</body>
+</html>

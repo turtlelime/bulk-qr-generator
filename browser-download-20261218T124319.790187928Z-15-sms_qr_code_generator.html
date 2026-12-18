@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SMS QR Code Generator</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- QR Code Generator Library (kazuhikoarase qrcode-generator for clean SVG & Canvas rendering) -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    /* Custom scrollbar for clean UI */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    /* Focus ring enhancement for keyboard accessibility */
+    *:focus-visible {
+      outline: 2px solid #4f46e5;
+      outline-offset: 2px;
+    }
+    /* Toast notification animation */
+    @keyframes slideUpFade {
+      0% { opacity: 0; transform: translate(-50%, 16px); }
+      100% { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-animate {
+      animation: slideUpFade 0.25s ease-out forwards;
+    }
+    /* Print styling: isolates the printable "Text us" card */
+    @media print {
+      body {
+        background: #ffffff !important;
+        padding: 0 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-only-container {
+        display: flex !important;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+        width: 100%;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      #printableCard {
+        box-shadow: none !important;
+        border: 2px solid #e2e8f0 !important;
+        max-width: 420px !important;
+        width: 100% !important;
+        page-break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <!-- SMS Chat Bubble SVG Icon -->
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            <path d="M8 10h8"></path>
+            <path d="M8 14h4"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">SMS QR Code Generator</h1>
+          <p class="text-xs sm:text-sm text-slate-500">Create a scannable QR code that opens a pre-filled text message on Android &amp; iPhone</p>
+        </div>
+      </div>
+
+      <!-- Quick Utility Buttons -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btnSample" type="button" class="px-3 py-2 text-xs sm:text-sm font-medium text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-lg transition cursor-pointer">
+          Load Sample
+        </button>
+        <button id="btnClear" type="button" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer">
+          Clear
+        </button>
+        <button id="btnReset" type="button" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition cursor-pointer">
+          Reset Defaults
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+
+      <!-- LEFT COLUMN: Form & Customization Controls -->
+      <section class="no-print lg:col-span-7 space-y-6" aria-label="SMS QR Configuration">
+        
+        <!-- 1. Phone Number & Message Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+          <h2 class="text-base font-semibold text-slate-900 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-brand-100 text-brand-700 text-xs font-bold flex items-center justify-center">1</span>
+            Recipient &amp; Pre-filled Message
+          </h2>
+
+          <!-- Country Code & Mobile Number -->
+          <div>
+            <label for="phoneInput" class="block text-sm font-medium text-slate-700 mb-1.5">
+              Mobile Number <span class="text-rose-500">*</span>
+            </label>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <div class="sm:w-44 shrink-0">
+                <label for="countryCodeSelect" class="sr-only">Country Code</label>
+                <select id="countryCodeSelect" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-brand-500 transition">
+                  <option value="+91" selected>🇮🇳 India (+91)</option>
+                  <option value="+1">🇺🇸 / 🇨🇦 USA/CA (+1)</option>
+                  <option value="+44">🇬🇧 UK (+44)</option>
+                  <option value="+61">🇦🇺 Australia (+61)</option>
+                  <option value="+971">🇦🇪 UAE (+971)</option>
+                  <option value="+65">🇸🇬 Singapore (+65)</option>
+                  <option value="+49">🇩🇪 Germany (+49)</option>
+                  <option value="+33">🇫🇷 France (+33)</option>
+                  <option value="+81">🇯🇵 Japan (+81)</option>
+                  <option value="custom">Custom code...</option>
+                </select>
+              </div>
+              <div id="customCodeWrapper" class="hidden sm:w-24 shrink-0">
+                <label for="customCodeInput" class="sr-only">Custom Country Dial Code</label>
+                <input id="customCodeInput" type="text" placeholder="+91" maxlength="6" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-brand-500 transition" />
+              </div>
+              <div class="flex-1">
+                <input id="phoneInput" type="tel" inputmode="tel" autocomplete="tel" placeholder="98765 43210" aria-describedby="phoneHelp phoneError" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 transition" />
+              </div>
+            </div>
+            <div class="mt-1.5 flex items-start justify-between gap-2">
+              <p id="phoneHelp" class="text-xs text-slate-500">Enter digits only or with spaces/dashes. Defaults to India (+91).</p>
+              <span id="formattedPhoneBadge" class="hidden text-xs font-mono font-medium px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0"></span>
+            </div>
+            <p id="phoneError" role="alert" class="hidden mt-1.5 text-xs font-medium text-rose-600"></p>
+          </div>
+
+          <!-- Pre-filled SMS Message -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="messageInput" class="block text-sm font-medium text-slate-700">
+                Pre-filled SMS Message <span class="text-slate-400 font-normal">(Optional)</span>
+              </label>
+              <span id="charCountLabel" class="text-xs font-medium text-slate-500">0 / 160 chars · 0 SMS</span>
+            </div>
+            <textarea id="messageInput" rows="4" maxlength="1000" placeholder="Hi! I'd like to inquire about..." aria-describedby="msgHelp" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 transition resize-y"></textarea>
+            <div class="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+              <p id="msgHelp" class="text-xs text-slate-500">Keep it short so the QR code stays easy to scan from a distance.</p>
+              <span id="encodingBadge" class="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600">Standard GSM-7</span>
+            </div>
+          </div>
+
+          <!-- Payload Format Selector -->
+          <div class="pt-2 border-t border-slate-100">
+            <label class="block text-sm font-medium text-slate-700 mb-2">QR Payload Format (Compatibility)</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <label class="relative flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50/50">
+                <input type="radio" name="payloadFormat" value="SMSTO" checked class="mt-0.5 text-brand-600 focus:ring-brand-500" />
+                <div>
+                  <span class="block text-sm font-semibold text-slate-900">SMSTO: (Recommended)</span>
+                  <span class="block text-xs text-slate-500">Best for Android &amp; iPhone Camera</span>
+                </div>
+              </label>
+              <label class="relative flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 transition has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50/50">
+                <input type="radio" name="payloadFormat" value="sms" class="mt-0.5 text-brand-600 focus:ring-brand-500" />
+                <div>
+                  <span class="block text-sm font-semibold text-slate-900">sms: URI</span>
+                  <span class="block text-xs text-slate-500">RFC standard with ?body= query</span>
+                </div>
+              </label>
+            </div>
+            <!-- Live Payload Readout -->
+            <div class="mt-3 p-3 rounded-xl bg-slate-900 text-slate-100 flex items-center justify-between gap-2">
+              <code id="payloadPreview" class="text-xs font-mono break-all text-emerald-300">SMSTO:+91:</code>
+              <button id="btnCopyPayload" type="button" class="shrink-0 px-2.5 py-1 text-xs font-medium bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition cursor-pointer">
+                Copy Link
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Design & Size Options Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+          <h2 class="text-base font-semibold text-slate-900 flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-brand-100 text-brand-700 text-xs font-bold flex items-center justify-center">2</span>
+            Appearance &amp; Printable Card
+          </h2>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- Foreground Color -->
+            <div>
+              <label for="fgColorInput" class="block text-sm font-medium text-slate-700 mb-1.5">QR Code Colour</label>
+              <div class="flex items-center gap-2">
+                <input id="fgColorInput" type="color" value="#0f172a" class="w-11 h-10 p-1 rounded-lg border border-slate-300 cursor-pointer bg-white" />
+                <input id="fgColorHex" type="text" value="#0F172A" maxlength="7" aria-label="QR Code Hex Colour" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono uppercase text-slate-900" />
+              </div>
+            </div>
+
+            <!-- Background Color -->
+            <div>
+              <label for="bgColorInput" class="block text-sm font-medium text-slate-700 mb-1.5">Background Colour</label>
+              <div class="flex items-center gap-2">
+                <input id="bgColorInput" type="color" value="#ffffff" class="w-11 h-10 p-1 rounded-lg border border-slate-300 cursor-pointer bg-white" />
+                <input id="bgColorHex" type="text" value="#FFFFFF" maxlength="7" aria-label="Background Hex Colour" class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono uppercase text-slate-900" />
+              </div>
+            </div>
+          </div>
+
+          <p id="contrastWarning" class="hidden text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            Warning: Low contrast between QR colour and background may prevent phones from scanning.
+          </p>
+
+          <!-- Download Size & Error Correction -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="sizeSelect" class="block text-sm font-medium text-slate-700 mb-1.5">Export Size (PNG/JPG)</label>
+              <select id="sizeSelect" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900">
+                <option value="256">Small — 256 × 256 px</option>
+                <option value="512" selected>Medium — 512 × 512 px</option>
+                <option value="1024">Large — 1024 × 1024 px</option>
+                <option value="2048">Print HD — 2048 × 2048 px</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="ecLevelSelect" class="block text-sm font-medium text-slate-700 mb-1.5">Error Correction</label>
+              <select id="ecLevelSelect" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900">
+                <option value="L">L — Low (7% recovery)</option>
+                <option value="M" selected>M — Medium (15% recovery)</option>
+                <option value="Q">Q — Quartile (25% recovery)</option>
+                <option value="H">H — High (30% recovery)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Printable Card Text Options -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+            <div>
+              <label for="cardTitleInput" class="block text-sm font-medium text-slate-700 mb-1.5">Card Heading</label>
+              <input id="cardTitleInput" type="text" value="Text us" maxlength="40" placeholder="Text us" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900" />
+            </div>
+            <div>
+              <label for="cardSubtitleInput" class="block text-sm font-medium text-slate-700 mb-1.5">Card Subtitle</label>
+              <input id="cardSubtitleInput" type="text" value="Scan to open a pre-filled SMS" maxlength="60" placeholder="Scan to send a message" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: Live QR Preview & Actions -->
+      <section class="lg:col-span-5 lg:sticky lg:top-24 space-y-4" aria-label="Live QR Code Preview and Downloads">
+
+        <!-- Preview Mode Tabs -->
+        <div class="no-print flex items-center justify-between bg-slate-200/70 p-1 rounded-xl">
+          <button id="tabCard" type="button" class="flex-1 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition cursor-pointer">
+            Printable Card
+          </button>
+          <button id="tabQrOnly" type="button" class="flex-1 py-2 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">
+            QR Code Only
+          </button>
+        </div>
+
+        <!-- Printable Card Container -->
+        <div class="print-only-container">
+          <div id="printableCard" class="bg-white rounded-3xl border border-slate-200 shadow-md p-6 sm:p-8 flex flex-col items-center text-center transition-all">
+            
+            <!-- Card Header (hidden in QR Only tab) -->
+            <div id="cardHeaderBlock" class="mb-5 w-full">
+              <div class="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-brand-50 text-brand-600 mb-3">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                </svg>
+              </div>
+              <h3 id="previewCardTitle" class="text-2xl font-extrabold text-slate-900 tracking-tight">Text us</h3>
+              <p id="previewCardSubtitle" class="text-sm text-slate-500 mt-1">Scan to open a pre-filled SMS</p>
+            </div>
+
+            <!-- QR Rendering Frame -->
+            <div id="qrFrame" class="p-4 rounded-2xl border border-slate-200 shadow-inner flex items-center justify-center bg-white transition-colors">
+              <canvas id="qrCanvas" class="w-56 h-56 sm:w-64 sm:h-64 block"></canvas>
+              <!-- Placeholder state when number is invalid/empty -->
+              <div id="qrEmptyState" class="hidden w-56 h-56 sm:w-64 sm:h-64 flex flex-col items-center justify-center text-slate-400 p-4 border-2 border-dashed border-slate-200 rounded-xl">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-10 h-10 mb-2 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <rect x="3" y="3" width="7" height="7"></rect>
+                  <rect x="14" y="3" width="7" height="7"></rect>
+                  <rect x="14" y="14" width="7" height="7"></rect>
+                  <rect x="3" y="14" width="7" height="7"></rect>
+                </svg>
+                <p class="text-xs font-medium">Enter a valid mobile number to generate your QR code</p>
+              </div>
+            </div>
+
+            <!-- Card Footer (hidden in QR Only tab) -->
+            <div id="cardFooterBlock" class="mt-5 w-full space-y-2">
+              <p id="previewPhoneNumber" class="text-base font-bold font-mono text-slate-800 tracking-wide">+91 —</p>
+              <p id="previewMessageSnippet" class="text-xs text-slate-500 bg-slate-50 border border-slate-100 rounded-xl px-3 py-2 line-clamp-2 italic hidden"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="no-print bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+          
+          <!-- Download Row -->
+          <div class="grid grid-cols-3 gap-2">
+            <button id="btnDownloadPng" type="button" class="flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs sm:text-sm font-semibold bg-brand-600 hover:bg-brand-700 disabled:bg-slate-300 text-white rounded-xl transition cursor-pointer disabled:cursor-not-allowed">
+              PNG
+            </button>
+            <button id="btnDownloadJpg" type="button" class="flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs sm:text-sm font-semibold bg-slate-800 hover:bg-slate-900 disabled:bg-slate-300 text-white rounded-xl transition cursor-pointer disabled:cursor-not-allowed">
+              JPG
+            </button>
+            <button id="btnDownloadSvg" type="button" class="flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs sm:text-sm font-semibold bg-slate-100 hover:bg-slate-200 disabled:bg-slate-100 disabled:text-slate-400 text-slate-800 rounded-xl transition cursor-pointer disabled:cursor-not-allowed">
+              SVG
+            </button>
+          </div>
+
+          <!-- Test SMS & Print Row -->
+          <div class="grid grid-cols-2 gap-2">
+            <a id="btnTestSms" href="#" aria-disabled="true" class="flex items-center justify-center gap-2 py-2.5 px-3 text-xs sm:text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition pointer-events-none opacity-50">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 2 11 13"></path><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+              </svg>
+              Test / Open SMS
+            </a>
+            <button id="btnPrint" type="button" class="flex items-center justify-center gap-2 py-2.5 px-3 text-xs sm:text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl transition cursor-pointer">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                <rect x="6" y="14" width="12" height="8"></rect>
+              </svg>
+              Print Card
+            </button>
+          </div>
+
+          <!-- Copy Utilities Row -->
+          <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
+            <button id="btnCopyNumber" type="button" class="py-2 px-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer">
+              Copy Number
+            </button>
+            <button id="btnCopyMessage" type="button" class="py-2 px-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer">
+              Copy Message
+            </button>
+            <button id="btnCopyUri" type="button" class="py-2 px-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer">
+              Copy Link
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- How to Use & Privacy Note -->
+    <section class="no-print mt-10 grid grid-cols-1 md:grid-cols-2 gap-6">
+      <!-- How to Use -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
+        <h2 class="text-base font-semibold text-slate-900 mb-3">How to use</h2>
+        <ol class="list-decimal list-inside space-y-2 text-sm text-slate-600">
+          <li>Select your country code (defaults to <strong>India +91</strong>) and enter a valid mobile number.</li>
+          <li>Type an optional pre-filled text message (e.g., an inquiry, booking request, or RSVP).</li>
+          <li>Customize the QR colour, size, or the printable <strong>“Text us”</strong> card heading.</li>
+          <li>Test by scanning with your phone camera, or click <strong>Download PNG / JPG / SVG</strong> or <strong>Print Card</strong>.</li>
+        </ol>
+      </div>
+
+      <!-- Privacy Note -->
+      <div class="bg-emerald-50/60 rounded-2xl border border-emerald-200 p-5 sm:p-6">
+        <h2 class="text-base font-semibold text-emerald-900 mb-2 flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+          100% Private &amp; In-Browser
+        </h2>
+        <p class="text-sm text-emerald-800 leading-relaxed">
+          Everything happens locally in your browser. Your phone number and SMS message are <strong>never sent to any server</strong>, stored in a database, or shared with third parties. No sign-up required.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast" role="status" aria-live="polite" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg toast-animate"></div>
+
+  <!-- Application Script -->
+  <script>
+    (function () {
+      'use strict';
+
+      // --- DOM References ---
+      const countryCodeSelect = document.getElementById('countryCodeSelect');
+      const customCodeWrapper = document.getElementById('customCodeWrapper');
+      const customCodeInput = document.getElementById('customCodeInput');
+      const phoneInput = document.getElementById('phoneInput');
+      const phoneError = document.getElementById('phoneError');
+      const formattedPhoneBadge = document.getElementById('formattedPhoneBadge');
+      const messageInput = document.getElementById('messageInput');
+      const charCountLabel = document.getElementById('charCountLabel');
+      const encodingBadge = document.getElementById('encodingBadge');
+      const payloadRadios = document.querySelectorAll('input[name="payloadFormat"]');
+      const payloadPreview = document.getElementById('payloadPreview');
+
+      const fgColorInput = document.getElementById('fgColorInput');
+      const fgColorHex = document.getElementById('fgColorHex');
+      const bgColorInput = document.getElementById('bgColorInput');
+      const bgColorHex = document.getElementById('bgColorHex');
+      const contrastWarning = document.getElementById('contrastWarning');
+      const sizeSelect = document.getElementById('sizeSelect');
+      const ecLevelSelect = document.getElementById('ecLevelSelect');
+      const cardTitleInput = document.getElementById('cardTitleInput');
+      const cardSubtitleInput = document.getElementById('cardSubtitleInput');
+
+      const tabCard = document.getElementById('tabCard');
+      const tabQrOnly = document.getElementById('tabQrOnly');
+      const cardHeaderBlock = document.getElementById('cardHeaderBlock');
+      const cardFooterBlock = document.getElementById('cardFooterBlock');
+      const previewCardTitle = document.getElementById('previewCardTitle');
+      const previewCardSubtitle = document.getElementById('previewCardSubtitle');
+      const previewPhoneNumber = document.getElementById('previewPhoneNumber');
+      const previewMessageSnippet = document.getElementById('previewMessageSnippet');
+      const qrFrame = document.getElementById('qrFrame');
+      const qrCanvas = document.getElementById('qrCanvas');
+      const qrEmptyState = document.getElementById('qrEmptyState');
+
+      const btnSample = document.getElementById('btnSample');
+      const btnClear = document.getElementById('btnClear');
+      const btnReset = document.getElementById('btnReset');
+      const btnDownloadPng = document.getElementById('btnDownloadPng');
+      const btnDownloadJpg = document.getElementById('btnDownloadJpg');
+      const btnDownloadSvg = document.getElementById('btnDownloadSvg');
+      const btnTestSms = document.getElementById('btnTestSms');
+      const btnPrint = document.getElementById('btnPrint');
+      const btnCopyPayload = document.getElementById('btnCopyPayload');
+      const btnCopyNumber = document.getElementById('btnCopyNumber');
+      const btnCopyMessage = document.getElementById('btnCopyMessage');
+      const btnCopyUri = document.getElementById('btnCopyUri');
+      const toastEl = document.getElementById('toast');
+
+      let currentQrObject = null;
+      let toastTimer = null;
+
+      // --- Utility: Toast Notification ---
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.add('hidden');
+        }, 2400);
+      }
+
+      // --- Utility: Copy to Clipboard (iFrame safe) ---
+      function copyText(text, label) {
+        if (!text) {
+          showToast('Nothing to copy yet');
+          return;
+        }
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.left = '-9999px';
+        document.body.appendChild(textarea);
+        textarea.select();
+        try {
+          document.execCommand('copy');
+          showToast(`${label} copied to clipboard`);
+        } catch (err) {
+          showToast('Failed to copy');
+        }
+        document.body.removeChild(textarea);
+      }
+
+      // --- Utility: Hex Luminance & Contrast Check ---
+      function getLuminance(hex) {
+        const clean = hex.replace('#', '');
+        if (clean.length !== 6) return 1;
+        const r = parseInt(clean.substr(0, 2), 16) / 255;
+        const g = parseInt(clean.substr(2, 2), 16) / 255;
+        const b = parseInt(clean.substr(4, 2), 16) / 255;
+        const toLinear = c => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+        return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+      }
+
+      function checkContrast(fg, bg) {
+        const l1 = getLuminance(fg);
+        const l2 = getLuminance(bg);
+        const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        if (ratio < 3.0) {
+          contrastWarning.classList.remove('hidden');
+        } else {
+          contrastWarning.classList.add('hidden');
+        }
+      }
+
+      // --- Utility: Get Active Country Code ---
+      function getCountryCode() {
+        if (countryCodeSelect.value === 'custom') {
+          let val = customCodeInput.value.replace(/[^\d+]/g, '');
+          if (val && !val.startsWith('+')) val = '+' + val;
+          return val || '+91';
+        }
+        return countryCodeSelect.value;
+      }
+
+      // --- Utility: Validate & Format Phone Number ---
+      function validatePhone() {
+        const code = getCountryCode();
+        const rawDigits = phoneInput.value.replace(/\D/g, '');
+        if (!rawDigits) {
+          return { valid: false, empty: true, fullNumber: '', formatted: '', error: '' };
+        }
+        if (code === '+91') {
+          if (rawDigits.length !== 10) {
+            return {
+              valid: false,
+              empty: false,
+              fullNumber: `${code}${rawDigits}`,
+              formatted: '',
+              error: 'Indian mobile numbers should be exactly 10 digits.'
+            };
+          }
+          const formatted = `+91 ${rawDigits.slice(0, 5)} ${rawDigits.slice(5)}`;
+          return { valid: true, empty: false, fullNumber: `+91${rawDigits}`, formatted, error: '' };
+        }
+        if (rawDigits.length < 6 || rawDigits.length > 15) {
+          return {
+            valid: false,
+            empty: false,
+            fullNumber: `${code}${rawDigits}`,
+            formatted: '',
+            error: 'Enter between 6 and 15 digits for the mobile number.'
+          };
+        }
+        const formatted = `${code} ${rawDigits}`;
+        return { valid: true, empty: false, fullNumber: `${code}${rawDigits}`, formatted, error: '' };
+      }
+
+      // --- Utility: SMS Character & Segment Count ---
+      function updateMessageStats() {
+        const text = messageInput.value;
+        const len = text.length;
+        // Simple check for non-GSM-7 characters (e.g., emojis, Indic scripts)
+        const isUnicode = /[^\x00-\x7F]/.test(text);
+        const perSegment = isUnicode ? 70 : 160;
+        const segments = len === 0 ? 0 : Math.ceil(len / perSegment);
+
+        charCountLabel.textContent = `${len} / ${perSegment} chars · ${segments} SMS`;
+        encodingBadge.textContent = isUnicode ? 'Unicode (UCS-2)' : 'Standard GSM-7';
+        encodingBadge.className = isUnicode
+          ? 'text-[11px] font-medium px-2 py-0.5 rounded bg-indigo-50 text-indigo-700'
+          : 'text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600';
+      }
+
+      // --- Utility: Build Payload ---
+      function getSelectedFormat() {
+        for (const r of payloadRadios) {
+          if (r.checked) return r.value;
+        }
+        return 'SMSTO';
+      }
+
+      function buildPayload(fullNumber, message, format) {
+        if (!fullNumber) return '';
+        if (format === 'sms') {
+          return message ? `sms:${fullNumber}?body=${encodeURIComponent(message)}` : `sms:${fullNumber}`;
+        }
+        // SMSTO: format works reliably across Android & iOS camera scanners
+        return message ? `SMSTO:${fullNumber}:${message}` : `SMSTO:${fullNumber}:`;
+      }
+
+      // --- Core: Render QR Code on Canvas ---
+      function renderQrToCanvas(payload, targetCanvas, pixelSize, fg, bg, ecLevel) {
+        const qr = qrcode(0, ecLevel);
+        qr.addData(payload);
+        qr.make();
+        currentQrObject = qr;
+
+        const moduleCount = qr.getModuleCount();
+        const quietZone = 4; // standard 4-module margin
+        const totalModules = moduleCount + quietZone * 2;
+        const scale = pixelSize / totalModules;
+
+        targetCanvas.width = pixelSize;
+        targetCanvas.height = pixelSize;
+        const ctx = targetCanvas.getContext('2d');
+
+        // Background
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, pixelSize, pixelSize);
+
+        // Modules
+        ctx.fillStyle = fg;
+        for (let row = 0; row < moduleCount; row++) {
+          for (let col = 0; col < moduleCount; col++) {
+            if (qr.isDark(row, col)) {
+              const x = Math.round((col + quietZone) * scale);
+              const y = Math.round((row + quietZone) * scale);
+              const w = Math.ceil(scale);
+              const h = Math.ceil(scale);
+              ctx.fillRect(x, y, w, h);
+            }
+          }
+        }
+      }
+
+      // --- Core: Update Entire UI ---
+      function updateApp() {
+        updateMessageStats();
+
+        const phoneInfo = validatePhone();
+        const message = messageInput.value.trim();
+        const format = getSelectedFormat();
+        const fg = fgColorInput.value;
+        const bg = bgColorInput.value;
+        const ecLevel = ecLevelSelect.value;
+
+        checkContrast(fg, bg);
+
+        // Update Card Header/Footer Text
+        previewCardTitle.textContent = cardTitleInput.value.trim() || 'Text us';
+        previewCardSubtitle.textContent = cardSubtitleInput.value.trim() || 'Scan to open a pre-filled SMS';
+        qrFrame.style.backgroundColor = bg;
+
+        if (message) {
+          previewMessageSnippet.textContent = `“${message}”`;
+          previewMessageSnippet.classList.remove('hidden');
+        } else {
+          previewMessageSnippet.classList.add('hidden');
+        }
+
+        // Handle phone validation state
+        if (phoneInfo.empty) {
+          phoneError.classList.add('hidden');
+          formattedPhoneBadge.classList.add('hidden');
+          previewPhoneNumber.textContent = `${getCountryCode()} —`;
+        } else if (!phoneInfo.valid) {
+          phoneError.textContent = phoneInfo.error;
+          phoneError.classList.remove('hidden');
+          formattedPhoneBadge.classList.add('hidden');
+          previewPhoneNumber.textContent = phoneInfo.fullNumber;
+        } else {
+          phoneError.classList.add('hidden');
+          formattedPhoneBadge.textContent = phoneInfo.formatted;
+          formattedPhoneBadge.classList.remove('hidden');
+          previewPhoneNumber.textContent = phoneInfo.formatted;
+        }
+
+        const payload = buildPayload(phoneInfo.fullNumber, message, format);
+        payloadPreview.textContent = payload || `${format}:${getCountryCode()}:`;
+
+        // Enable/disable actions based on validity
+        const isReady = phoneInfo.valid;
+        [btnDownloadPng, btnDownloadJpg, btnDownloadSvg].forEach(btn => {
+          btn.disabled = !isReady;
+        });
+
+        if (isReady) {
+          const smsTestUri = buildPayload(phoneInfo.fullNumber, message, 'sms');
+          btnTestSms.href = smsTestUri;
+          btnTestSms.setAttribute('aria-disabled', 'false');
+          btnTestSms.classList.remove('pointer-events-none', 'opacity-50');
+
+          qrCanvas.classList.remove('hidden');
+          qrEmptyState.classList.add('hidden');
+
+          try {
+            renderQrToCanvas(payload, qrCanvas, 512, fg, bg, ecLevel);
+          } catch (err) {
+            showToast('Message too long for QR code');
+          }
+        } else {
+          btnTestSms.href = '#';
+          btnTestSms.setAttribute('aria-disabled', 'true');
+          btnTestSms.classList.add('pointer-events-none', 'opacity-50');
+
+          qrCanvas.classList.add('hidden');
+          qrEmptyState.classList.remove('hidden');
+          currentQrObject = null;
+        }
+      }
+
+      // --- Download Handlers ---
+      function getDownloadFilename(ext) {
+        const phoneInfo = validatePhone();
+        const digits = phoneInfo.fullNumber.replace(/[^\d]/g, '') || 'number';
+        return `sms-qr-${digits}.${ext}`;
+      }
+
+      function downloadRaster(mime, ext) {
+        if (!currentQrObject) return;
+        const size = parseInt(sizeSelect.value, 10) || 512;
+        const phoneInfo = validatePhone();
+        const payload = buildPayload(phoneInfo.fullNumber, messageInput.value.trim(), getSelectedFormat());
+        const offscreen = document.createElement('canvas');
+        renderQrToCanvas(payload, offscreen, size, fgColorInput.value, bgColorInput.value, ecLevelSelect.value);
+
+        const dataUrl = offscreen.toDataURL(mime, 0.95);
+        const link = document.createElement('a');
+        link.href = dataUrl;
+        link.download = getDownloadFilename(ext);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        showToast(`Downloaded ${ext.toUpperCase()} (${size}×${size})`);
+      }
+
+      function downloadSvg() {
+        if (!currentQrObject) return;
+        const qr = currentQrObject;
+        const moduleCount = qr.getModuleCount();
+        const quietZone = 4;
+        const total = moduleCount + quietZone * 2;
+        const fg = fgColorInput.value;
+        const bg = bgColorInput.value;
+
+        let pathData = '';
+        for (let r = 0; r < moduleCount; r++) {
+          for (let c = 0; c < moduleCount; c++) {
+            if (qr.isDark(r, c)) {
+              pathData += `M${c + quietZone},${r + quietZone}h1v1h-1z`;
+            }
+          }
+        }
+        const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="512" height="512" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="${bg}"/><path d="${pathData}" fill="${fg}"/></svg>`;
+        const blob = new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = getDownloadFilename('svg');
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        showToast('Downloaded SVG vector');
+      }
+
+      // --- Event Listeners ---
+      countryCodeSelect.addEventListener('change', () => {
+        if (countryCodeSelect.value === 'custom') {
+          customCodeWrapper.classList.remove('hidden');
+          customCodeInput.focus();
+        } else {
+          customCodeWrapper.classList.add('hidden');
+        }
+        updateApp();
+      });
+
+      customCodeInput.addEventListener('input', updateApp);
+      phoneInput.addEventListener('input', updateApp);
+      messageInput.addEventListener('input', updateApp);
+      payloadRadios.forEach(r => r.addEventListener('change', updateApp));
+      sizeSelect.addEventListener('change', updateApp);
+      ecLevelSelect.addEventListener('change', updateApp);
+      cardTitleInput.addEventListener('input', updateApp);
+      cardSubtitleInput.addEventListener('input', updateApp);
+
+      // Sync color pickers & hex inputs
+      fgColorInput.addEventListener('input', () => {
+        fgColorHex.value = fgColorInput.value.toUpperCase();
+        updateApp();
+      });
+      fgColorHex.addEventListener('input', () => {
+        if (/^#[0-9A-Fa-f]{6}$/.test(fgColorHex.value)) {
+          fgColorInput.value = fgColorHex.value;
+          updateApp();
+        }
+      });
+      bgColorInput.addEventListener('input', () => {
+        bgColorHex.value = bgColorInput.value.toUpperCase();
+        updateApp();
+      });
+      bgColorHex.addEventListener('input', () => {
+        if (/^#[0-9A-Fa-f]{6}$/.test(bgColorHex.value)) {
+          bgColorInput.value = bgColorHex.value;
+          updateApp();
+        }
+      });
+
+      // Preview Mode Tabs
+      tabCard.addEventListener('click', () => {
+        tabCard.className = 'flex-1 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition cursor-pointer';
+        tabQrOnly.className = 'flex-1 py-2 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer';
+        cardHeaderBlock.classList.remove('hidden');
+        cardFooterBlock.classList.remove('hidden');
+      });
+
+      tabQrOnly.addEventListener('click', () => {
+        tabQrOnly.className = 'flex-1 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition cursor-pointer';
+        tabCard.className = 'flex-1 py-2 text-xs sm:text-sm font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer';
+        cardHeaderBlock.classList.add('hidden');
+        cardFooterBlock.classList.add('hidden');
+      });
+
+      // Downloads & Print
+      btnDownloadPng.addEventListener('click', () => downloadRaster('image/png', 'png'));
+      btnDownloadJpg.addEventListener('click', () => downloadRaster('image/jpeg', 'jpg'));
+      btnDownloadSvg.addEventListener('click', downloadSvg);
+      btnPrint.addEventListener('click', () => window.print());
+
+      // Copy Buttons
+      btnCopyPayload.addEventListener('click', () => copyText(payloadPreview.textContent, 'SMS link'));
+      btnCopyUri.addEventListener('click', () => copyText(payloadPreview.textContent, 'SMS link'));
+      btnCopyNumber.addEventListener('click', () => {
+        const info = validatePhone();
+        copyText(info.formatted || info.fullNumber, 'Mobile number');
+      });
+      btnCopyMessage.addEventListener('click', () => copyText(messageInput.value.trim(), 'SMS message'));
+
+      // Sample / Clear / Reset
+      btnSample.addEventListener('click', () => {
+        countryCodeSelect.value = '+91';
+        customCodeWrapper.classList.add('hidden');
+        phoneInput.value = '9876543210';
+        messageInput.value = 'Hi! I would like to book an appointment for this week.';
+        cardTitleInput.value = 'Text us';
+        cardSubtitleInput.value = 'Scan to open a pre-filled SMS';
+        updateApp();
+        showToast('Sample SMS details loaded');
+      });
+
+      btnClear.addEventListener('click', () => {
+        phoneInput.value = '';
+        messageInput.value = '';
+        updateApp();
+        phoneInput.focus();
+        showToast('Cleared number and message');
+      });
+
+      btnReset.addEventListener('click', () => {
+        countryCodeSelect.value = '+91';
+        customCodeWrapper.classList.add('hidden');
+        customCodeInput.value = '';
+        phoneInput.value = '9876543210';
+        messageInput.value = 'Hi! I have a question about your service.';
+        document.querySelector('input[name="payloadFormat"][value="SMSTO"]').checked = true;
+        fgColorInput.value = '#0f172a';
+        fgColorHex.value = '#0F172A';
+        bgColorInput.value = '#ffffff';
+        bgColorHex.value = '#FFFFFF';
+        sizeSelect.value = '512';
+        ecLevelSelect.value = 'M';
+        cardTitleInput.value = 'Text us';
+        cardSubtitleInput.value = 'Scan to open a pre-filled SMS';
+        updateApp();
+        showToast('Reset to defaults');
+      });
+
+      // Initialize with a helpful default example so the QR renders immediately
+      phoneInput.value = '9876543210';
+      messageInput.value = 'Hi! I have a question about your service.';
+      updateApp();
+    })();
+  </script>
+</body>
+</html>

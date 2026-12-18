@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Email QR Code Generator</title>
+  <!-- Tailwind CSS for clean, responsive UI -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Google Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- qrcode-generator library (MIT, lightweight, supports SVG & Canvas generation directly in-browser) -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Ensure crisp QR rendering */
+    #qrCanvas, #qrSvgPreview svg {
+      max-width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* Print styles: hide everything except the printable "Email us" card */
+    @media print {
+      body {
+        background: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #printArea {
+        display: flex !important;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 1rem !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      #printableCard {
+        border: 2px solid #cbd5e1 !important;
+        box-shadow: none !important;
+        page-break-inside: avoid;
+      }
+    }
+
+    /* Custom subtle scrollbar for payload box */
+    .mono-scroll::-webkit-scrollbar {
+      height: 6px;
+    }
+    .mono-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+
+    /* Smooth focus ring for accessibility */
+    :focus-visible {
+      outline: 2px solid #4f46e5;
+      outline-offset: 2px;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container (No alert()/confirm()) -->
+  <div id="toastContainer" aria-live="polite" aria-atomic="true" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Header -->
+  <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0" aria-hidden="true">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900 leading-tight">Email QR Code Generator</h1>
+          <p class="text-xs sm:text-sm text-slate-500">Create scannable <code class="font-mono text-indigo-600 bg-indigo-50 px-1 rounded">mailto:</code> QR codes right in your browser</p>
+        </div>
+      </div>
+
+      <!-- Quick Utility Actions -->
+      <div class="flex items-center gap-2">
+        <button type="button" id="btnSample" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 active:scale-[0.98] transition cursor-pointer">
+          Load Sample
+        </button>
+        <button type="button" id="btnClear" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 active:scale-[0.98] transition cursor-pointer">
+          Clear
+        </button>
+        <button type="button" id="btnReset" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-300 bg-white text-rose-600 hover:bg-rose-50 active:scale-[0.98] transition cursor-pointer">
+          Reset
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+
+      <!-- Left Column: Input Form & Customization -->
+      <section class="no-print lg:col-span-7 space-y-6" aria-labelledby="formHeading">
+        <!-- Email Details Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-5">
+            <h2 id="formHeading" class="text-base font-semibold text-slate-900">Email Details</h2>
+            <span class="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">100% Client-Side</span>
+          </div>
+
+          <form id="emailForm" class="space-y-4" novalidate>
+            <!-- Recipient Email (Required) -->
+            <div>
+              <label for="toEmail" class="block text-sm font-medium text-slate-700 mb-1.5">
+                Recipient Email <span class="text-rose-500" aria-hidden="true">*</span>
+              </label>
+              <div class="relative">
+                <input
+                  type="email"
+                  id="toEmail"
+                  name="toEmail"
+                  required
+                  autocomplete="email"
+                  placeholder="hello@example.com"
+                  aria-describedby="toEmailError"
+                  class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
+                />
+              </div>
+              <p id="toEmailError" class="mt-1.5 text-xs text-rose-600 hidden" role="alert"></p>
+            </div>
+
+            <!-- Optional CC / BCC -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label for="ccEmail" class="block text-sm font-medium text-slate-700 mb-1.5">
+                  CC <span class="text-xs font-normal text-slate-400">(optional)</span>
+                </label>
+                <input
+                  type="text"
+                  id="ccEmail"
+                  name="ccEmail"
+                  placeholder="team@example.com"
+                  aria-describedby="ccEmailHint ccEmailError"
+                  class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
+                />
+                <p id="ccEmailHint" class="mt-1 text-[11px] text-slate-400">Separate multiple emails with commas.</p>
+                <p id="ccEmailError" class="mt-1 text-xs text-rose-600 hidden" role="alert"></p>
+              </div>
+              <div>
+                <label for="bccEmail" class="block text-sm font-medium text-slate-700 mb-1.5">
+                  BCC <span class="text-xs font-normal text-slate-400">(optional)</span>
+                </label>
+                <input
+                  type="text"
+                  id="bccEmail"
+                  name="bccEmail"
+                  placeholder="records@example.com"
+                  aria-describedby="bccEmailHint bccEmailError"
+                  class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
+                />
+                <p id="bccEmailHint" class="mt-1 text-[11px] text-slate-400">Hidden copy recipients.</p>
+                <p id="bccEmailError" class="mt-1 text-xs text-rose-600 hidden" role="alert"></p>
+              </div>
+            </div>
+
+            <!-- Subject -->
+            <div>
+              <label for="subject" class="block text-sm font-medium text-slate-700 mb-1.5">
+                Subject <span class="text-xs font-normal text-slate-400">(optional)</span>
+              </label>
+              <input
+                type="text"
+                id="subject"
+                name="subject"
+                placeholder="Question about your services"
+                maxlength="200"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition"
+              />
+            </div>
+
+            <!-- Message Body -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="body" class="block text-sm font-medium text-slate-700">
+                  Message Body <span class="text-xs font-normal text-slate-400">(optional)</span>
+                </label>
+                <span id="bodyCharCount" class="text-xs text-slate-400 tabular-nums">0 / 1000</span>
+              </div>
+              <textarea
+                id="body"
+                name="body"
+                rows="4"
+                maxlength="1000"
+                placeholder="Hi team,&#10;&#10;I scanned your QR code and would like to ask about..."
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition resize-y"
+              ></textarea>
+            </div>
+          </form>
+        </div>
+
+        <!-- QR Appearance & Size Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+          <h2 class="text-base font-semibold text-slate-900 mb-4">Style & Size Options</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
+            <!-- Size Slider -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="qrSize" class="text-sm font-medium text-slate-700">Download Size</label>
+                <span id="qrSizeLabel" class="text-xs font-semibold text-indigo-600 tabular-nums">512 px</span>
+              </div>
+              <input
+                type="range"
+                id="qrSize"
+                min="256"
+                max="1024"
+                step="64"
+                value="512"
+                class="w-full accent-indigo-600 cursor-pointer"
+              />
+              <div class="flex justify-between text-[11px] text-slate-400 mt-1">
+                <span>256</span>
+                <span>512</span>
+                <span>1024</span>
+              </div>
+            </div>
+
+            <!-- Foreground Color -->
+            <div>
+              <label for="fgColor" class="block text-sm font-medium text-slate-700 mb-1.5">QR Color</label>
+              <div class="flex items-center gap-2.5">
+                <input
+                  type="color"
+                  id="fgColor"
+                  value="#1e293b"
+                  class="w-10 h-10 rounded-lg border border-slate-300 cursor-pointer p-0.5 bg-white"
+                />
+                <input
+                  type="text"
+                  id="fgColorHex"
+                  value="#1e293b"
+                  aria-label="QR color hex code"
+                  maxlength="7"
+                  class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-mono text-slate-700 uppercase"
+                />
+              </div>
+            </div>
+
+            <!-- Background Color -->
+            <div>
+              <label for="bgColor" class="block text-sm font-medium text-slate-700 mb-1.5">Background</label>
+              <div class="flex items-center gap-2.5">
+                <input
+                  type="color"
+                  id="bgColor"
+                  value="#ffffff"
+                  class="w-10 h-10 rounded-lg border border-slate-300 cursor-pointer p-0.5 bg-white"
+                />
+                <input
+                  type="text"
+                  id="bgColorHex"
+                  value="#ffffff"
+                  aria-label="Background color hex code"
+                  maxlength="7"
+                  class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-mono text-slate-700 uppercase"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <label for="cardHeadline" class="text-xs font-medium text-slate-600">Card Label:</label>
+              <input
+                type="text"
+                id="cardHeadline"
+                value="Email us"
+                maxlength="40"
+                class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-800 w-36 focus:border-indigo-500"
+              />
+            </div>
+            <p class="text-[11px] text-slate-500">Tip: Keep strong contrast between QR and background colors for reliable scanning.</p>
+          </div>
+        </div>
+
+        <!-- Generated Payload Box -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-2">
+            <label for="mailtoOutput" class="text-sm font-semibold text-slate-900">Generated <code class="font-mono text-indigo-600">mailto:</code> Payload</label>
+            <span id="payloadBytes" class="text-xs text-slate-400 tabular-nums">0 chars</span>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              id="mailtoOutput"
+              readonly
+              value="mailto:"
+              class="mono-scroll flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-mono text-slate-700 overflow-x-auto"
+            />
+            <div class="flex gap-2 shrink-0">
+              <button type="button" id="btnCopyEmail" class="px-3 py-2.5 text-xs font-medium rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 active:scale-[0.98] transition cursor-pointer whitespace-nowrap">
+                Copy Email
+              </button>
+              <button type="button" id="btnCopyMailto" class="px-3 py-2.5 text-xs font-medium rounded-xl bg-slate-900 text-white hover:bg-slate-800 active:scale-[0.98] transition cursor-pointer whitespace-nowrap">
+                Copy Link
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- How to Use & Privacy Note -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="bg-indigo-50/70 rounded-2xl border border-indigo-100 p-5">
+            <h3 class="text-sm font-semibold text-indigo-950 mb-2">How to use</h3>
+            <ol class="text-xs text-indigo-900/80 space-y-1.5 list-decimal list-inside leading-relaxed">
+              <li>Enter a valid recipient email address.</li>
+              <li>Optionally add CC, BCC, subject, or message body.</li>
+              <li>Customize colors and download size to match your brand.</li>
+              <li>Click <strong>Test / Open Email</strong> or scan with your phone camera to confirm the pre-filled draft opens properly.</li>
+              <li>Download as PNG, JPG, or SVG, or print the “Email us” card.</li>
+            </ol>
+          </div>
+          <div class="bg-slate-100/80 rounded-2xl border border-slate-200 p-5">
+            <h3 class="text-sm font-semibold text-slate-900 mb-2">Privacy Note</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              Everything happens entirely inside your browser. Your email addresses, subjects, and message bodies are <strong>never sent to a server</strong>, stored, or tracked. No account or sign-up is required, and refreshing clears your data unless you export it.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Live Preview & Printable Card -->
+      <section class="lg:col-span-5 lg:sticky lg:top-24 space-y-4" aria-label="Live QR Code Preview">
+        <div id="printArea" class="w-full">
+          <!-- Printable "Email us" Card -->
+          <div id="printableCard" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 flex flex-col items-center text-center transition-all">
+            <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold mb-3">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
+              <span id="cardHeadlinePreview">Email us</span>
+            </div>
+
+            <!-- QR Canvas / Placeholder Wrapper -->
+            <div id="qrFrame" class="relative w-56 h-56 sm:w-64 sm:h-64 rounded-2xl border border-slate-200 bg-white p-3 flex items-center justify-center shadow-inner overflow-hidden">
+              <canvas id="qrCanvas" width="512" height="512" class="w-full h-full object-contain rounded-lg" aria-label="Scannable Email QR Code"></canvas>
+              <!-- Empty / Invalid State Overlay -->
+              <div id="qrEmptyState" class="absolute inset-0 bg-slate-50/95 backdrop-blur-sm flex flex-col items-center justify-center p-5 text-center rounded-2xl">
+                <svg class="w-10 h-10 text-slate-300 mb-2" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+                </svg>
+                <p id="qrEmptyText" class="text-xs font-medium text-slate-500">Enter a valid recipient email to generate your QR code.</p>
+              </div>
+            </div>
+
+            <p id="cardRecipientPreview" class="mt-4 text-sm font-semibold text-slate-900 break-all max-w-full">hello@example.com</p>
+            <p id="cardSubjectPreview" class="mt-1 text-xs text-slate-500 max-w-xs truncate hidden"></p>
+            <p class="mt-2 text-[11px] text-slate-400">Scan with your phone camera to open a pre-filled email</p>
+          </div>
+        </div>
+
+        <!-- Primary Action Buttons -->
+        <div class="no-print bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" id="btnDownloadPng" class="py-2.5 px-3 text-xs font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98] transition cursor-pointer">
+              PNG
+            </button>
+            <button type="button" id="btnDownloadJpg" class="py-2.5 px-3 text-xs font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98] transition cursor-pointer">
+              JPG
+            </button>
+            <button type="button" id="btnDownloadSvg" class="py-2.5 px-3 text-xs font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98] transition cursor-pointer">
+              SVG
+            </button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <a id="btnTestEmail" href="#" class="py-2.5 px-3 text-xs font-semibold rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-center flex items-center justify-center gap-1.5 transition" aria-disabled="true">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+              </svg>
+              Test / Open Email
+            </a>
+            <button type="button" id="btnPrint" class="py-2.5 px-3 text-xs font-semibold rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 flex items-center justify-center gap-1.5 active:scale-[0.98] transition cursor-pointer">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+              </svg>
+              Print Card
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <footer class="no-print border-t border-slate-200 bg-white py-4 mt-8">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 text-center text-xs text-slate-400">
+      Standalone Email QR Code Generator &middot; Runs 100% locally in your browser &middot; No data leaves your device.
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Default configuration
+      const DEFAULTS = {
+        toEmail: '',
+        ccEmail: '',
+        bccEmail: '',
+        subject: '',
+        body: '',
+        qrSize: 512,
+        fgColor: '#1e293b',
+        bgColor: '#ffffff',
+        cardHeadline: 'Email us'
+      };
+
+      const SAMPLE = {
+        toEmail: 'hello@brightstudio.example',
+        ccEmail: 'support@brightstudio.example',
+        bccEmail: '',
+        subject: 'Inquiry from QR Code',
+        body: 'Hi Bright Studio team,\n\nI scanned your QR code and would love to learn more about your services.\n\nBest regards,',
+        qrSize: 512,
+        fgColor: '#312e81',
+        bgColor: '#ffffff',
+        cardHeadline: 'Email us'
+      };
+
+      // DOM elements
+      const els = {
+        toEmail: document.getElementById('toEmail'),
+        ccEmail: document.getElementById('ccEmail'),
+        bccEmail: document.getElementById('bccEmail'),
+        subject: document.getElementById('subject'),
+        body: document.getElementById('body'),
+        bodyCharCount: document.getElementById('bodyCharCount'),
+        toEmailError: document.getElementById('toEmailError'),
+        ccEmailError: document.getElementById('ccEmailError'),
+        bccEmailError: document.getElementById('bccEmailError'),
+        qrSize: document.getElementById('qrSize'),
+        qrSizeLabel: document.getElementById('qrSizeLabel'),
+        fgColor: document.getElementById('fgColor'),
+        fgColorHex: document.getElementById('fgColorHex'),
+        bgColor: document.getElementById('bgColor'),
+        bgColorHex: document.getElementById('bgColorHex'),
+        cardHeadline: document.getElementById('cardHeadline'),
+        cardHeadlinePreview: document.getElementById('cardHeadlinePreview'),
+        cardRecipientPreview: document.getElementById('cardRecipientPreview'),
+        cardSubjectPreview: document.getElementById('cardSubjectPreview'),
+        mailtoOutput: document.getElementById('mailtoOutput'),
+        payloadBytes: document.getElementById('payloadBytes'),
+        qrCanvas: document.getElementById('qrCanvas'),
+        qrEmptyState: document.getElementById('qrEmptyState'),
+        qrEmptyText: document.getElementById('qrEmptyText'),
+        btnSample: document.getElementById('btnSample'),
+        btnClear: document.getElementById('btnClear'),
+        btnReset: document.getElementById('btnReset'),
+        btnCopyEmail: document.getElementById('btnCopyEmail'),
+        btnCopyMailto: document.getElementById('btnCopyMailto'),
+        btnDownloadPng: document.getElementById('btnDownloadPng'),
+        btnDownloadJpg: document.getElementById('btnDownloadJpg'),
+        btnDownloadSvg: document.getElementById('btnDownloadSvg'),
+        btnTestEmail: document.getElementById('btnTestEmail'),
+        btnPrint: document.getElementById('btnPrint'),
+        toastContainer: document.getElementById('toastContainer')
+      };
+
+      // State
+      let currentMailto = '';
+      let isCurrentValid = false;
+      let currentQrInstance = null;
+
+      // Simple, accessible toast notification helper (replaces alert/confirm)
+      function showToast(message, type = 'info') {
+        const toast = document.createElement('div');
+        const colors = {
+          success: 'bg-emerald-600 text-white',
+          error: 'bg-rose-600 text-white',
+          info: 'bg-slate-900 text-white'
+        };
+        toast.className = `pointer-events-auto rounded-xl px-4 py-3 text-xs font-medium shadow-lg transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+        toast.setAttribute('role', 'status');
+        toast.textContent = message;
+        els.toastContainer.appendChild(toast);
+
+        requestAnimationFrame(() => {
+          toast.classList.remove('translate-y-2', 'opacity-0');
+        });
+
+        setTimeout(() => {
+          toast.classList.add('opacity-0', 'translate-y-2');
+          setTimeout(() => toast.remove(), 300);
+        }, 2800);
+      }
+
+      // Copy text helper using execCommand fallback for iframe compatibility
+      function copyText(text, successMsg) {
+        if (!text) {
+          showToast('Nothing to copy yet.', 'error');
+          return;
+        }
+        try {
+          const temp = document.createElement('textarea');
+          temp.value = text;
+          temp.setAttribute('readonly', '');
+          temp.style.position = 'fixed';
+          temp.style.left = '-9999px';
+          document.body.appendChild(temp);
+          temp.select();
+          const copied = document.execCommand('copy');
+          document.body.removeChild(temp);
+          if (copied) {
+            showToast(successMsg, 'success');
+          } else {
+            throw new Error('Copy command returned false');
+          }
+        } catch (err) {
+          showToast('Could not copy automatically. Please copy manually.', 'error');
+        }
+      }
+
+      // Email validation regex (RFC-practical)
+      const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+      function parseAndValidateEmailList(raw) {
+        const cleaned = raw.trim();
+        if (!cleaned) return { valid: true, emails: [] };
+        const parts = cleaned.split(',').map(e => e.trim()).filter(Boolean);
+        const invalid = parts.filter(e => !EMAIL_REGEX.test(e));
+        return { valid: invalid.length === 0, emails: parts, invalid };
+      }
+
+      function normalizeHex(val, fallback) {
+        const trimmed = val.trim();
+        if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toLowerCase();
+        return fallback;
+      }
+
+      // Build properly URL-encoded mailto: URI
+      function buildMailtoUri(to, ccList, bccList, subject, body) {
+        const params = [];
+        if (ccList.length > 0) params.push('cc=' + encodeURIComponent(ccList.join(',')));
+        if (bccList.length > 0) params.push('bcc=' + encodeURIComponent(bccList.join(',')));
+        if (subject.trim()) params.push('subject=' + encodeURIComponent(subject.trim()));
+        if (body) {
+          // RFC 6068 recommends CRLF (%0D%0A) for line breaks in mailto body
+          const normalizedBody = body.replace(/\r?\n/g, '\r\n');
+          params.push('body=' + encodeURIComponent(normalizedBody));
+        }
+        return 'mailto:' + encodeURIComponent(to.trim()).replace(/%40/g, '@') + (params.length ? '?' + params.join('&') : '');
+      }
+
+      function setFieldError(el, msgEl, message) {
+        if (message) {
+          msgEl.textContent = message;
+          msgEl.classList.remove('hidden');
+          el.classList.add('border-rose-400');
+          el.setAttribute('aria-invalid', 'true');
+        } else {
+          msgEl.textContent = '';
+          msgEl.classList.add('hidden');
+          el.classList.remove('border-rose-400');
+          el.removeAttribute('aria-invalid');
+        }
+      }
+
+      // Render QR to canvas with crisp quiet zone and custom colors
+      function renderQrToCanvas(qr, canvas, size, fg, bg) {
+        const ctx = canvas.getContext('2d');
+        const moduleCount = qr.getModuleCount();
+        const marginModules = 4; // standard quiet zone
+        const totalModules = moduleCount + marginModules * 2;
+        const cellSize = size / totalModules;
+
+        canvas.width = size;
+        canvas.height = size;
+
+        // Fill background
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, size, size);
+
+        // Draw dark modules
+        ctx.fillStyle = fg;
+        for (let row = 0; row < moduleCount; row++) {
+          for (let col = 0; col < moduleCount; col++) {
+            if (qr.isDark(row, col)) {
+              const x = Math.round((col + marginModules) * cellSize);
+              const y = Math.round((row + marginModules) * cellSize);
+              const w = Math.ceil((col + marginModules + 1) * cellSize) - x;
+              const h = Math.ceil((row + marginModules + 1) * cellSize) - y;
+              ctx.fillRect(x, y, w, h);
+            }
+          }
+        }
+      }
+
+      // Generate standalone SVG string for download
+      function generateSvgString(qr, size, fg, bg) {
+        const moduleCount = qr.getModuleCount();
+        const marginModules = 4;
+        const totalModules = moduleCount + marginModules * 2;
+        let paths = '';
+
+        for (let row = 0; row < moduleCount; row++) {
+          for (let col = 0; col < moduleCount; col++) {
+            if (qr.isDark(row, col)) {
+              paths += `<rect x="${col + marginModules}" y="${row + marginModules}" width="1" height="1" />`;
+            }
+          }
+        }
+
+        return `<?xml version="1.0" encoding="UTF-8"?>\n` +
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalModules} ${totalModules}" width="${size}" height="${size}" shape-rendering="crispEdges">\n` +
+          `  <rect width="100%" height="100%" fill="${bg}" />\n` +
+          `  <g fill="${fg}">${paths}</g>\n` +
+          `</svg>`;
+      }
+
+      function updateApp() {
+        const toRaw = els.toEmail.value.trim();
+        const ccParsed = parseAndValidateEmailList(els.ccEmail.value);
+        const bccParsed = parseAndValidateEmailList(els.bccEmail.value);
+        const subject = els.subject.value;
+        const body = els.body.value;
+        const size = parseInt(els.qrSize.value, 10) || 512;
+        const fg = normalizeHex(els.fgColor.value, '#1e293b');
+        const bg = normalizeHex(els.bgColor.value, '#ffffff');
+        const headline = els.cardHeadline.value.trim() || 'Email us';
+
+        // Update UI labels
+        els.qrSizeLabel.textContent = `${size} px`;
+        els.bodyCharCount.textContent = `${body.length} / 1000`;
+        els.cardHeadlinePreview.textContent = headline;
+
+        // Validate fields
+        let toError = '';
+        if (toRaw && !EMAIL_REGEX.test(toRaw)) {
+          toError = 'Please enter a valid email address (e.g., name@domain.com).';
+        }
+        setFieldError(els.toEmail, els.toEmailError, toError);
+        setFieldError(els.ccEmail, els.ccEmailError, ccParsed.valid ? '' : `Invalid CC: ${ccParsed.invalid.join(', ')}`);
+        setFieldError(els.bccEmail, els.bccEmailError, bccParsed.valid ? '' : `Invalid BCC: ${bccParsed.invalid.join(', ')}`);
+
+        const hasValidTo = toRaw.length > 0 && EMAIL_REGEX.test(toRaw);
+        isCurrentValid = hasValidTo && ccParsed.valid && bccParsed.valid;
+
+        // Card text preview
+        els.cardRecipientPreview.textContent = toRaw || 'your-email@example.com';
+        if (subject.trim()) {
+          els.cardSubjectPreview.textContent = `Subject: ${subject.trim()}`;
+          els.cardSubjectPreview.classList.remove('hidden');
+        } else {
+          els.cardSubjectPreview.textContent = '';
+          els.cardSubjectPreview.classList.add('hidden');
+        }
+
+        if (!isCurrentValid) {
+          currentMailto = '';
+          currentQrInstance = null;
+          els.mailtoOutput.value = 'mailto:';
+          els.payloadBytes.textContent = '0 chars';
+          els.qrEmptyState.classList.remove('hidden');
+          els.qrEmptyText.textContent = toRaw ? 'Fix the email address error(s) to generate your QR code.' : 'Enter a valid recipient email to generate your QR code.';
+          els.btnDownloadPng.disabled = true;
+          els.btnDownloadJpg.disabled = true;
+          els.btnDownloadSvg.disabled = true;
+          els.btnTestEmail.setAttribute('href', '#');
+          els.btnTestEmail.setAttribute('aria-disabled', 'true');
+          els.btnTestEmail.classList.add('opacity-50', 'pointer-events-none');
+          return;
+        }
+
+        // Build mailto payload
+        currentMailto = buildMailtoUri(toRaw, ccParsed.emails, bccParsed.emails, subject, body);
+        els.mailtoOutput.value = currentMailto;
+        els.payloadBytes.textContent = `${currentMailto.length} chars`;
+
+        try {
+          // Type 0 = auto-detect version, 'M' = Medium error correction
+          const qr = qrcode(0, 'M');
+          qr.addData(currentMailto);
+          qr.make();
+          currentQrInstance = qr;
+
+          renderQrToCanvas(qr, els.qrCanvas, size, fg, bg);
+          els.qrEmptyState.classList.add('hidden');
+
+          // Enable actions
+          els.btnDownloadPng.disabled = false;
+          els.btnDownloadJpg.disabled = false;
+          els.btnDownloadSvg.disabled = false;
+          els.btnTestEmail.setAttribute('href', currentMailto);
+          els.btnTestEmail.setAttribute('aria-disabled', 'false');
+          els.btnTestEmail.classList.remove('opacity-50', 'pointer-events-none');
+        } catch (err) {
+          currentQrInstance = null;
+          els.qrEmptyState.classList.remove('hidden');
+          els.qrEmptyText.textContent = 'Payload is too long for a QR code. Shorten your message body.';
+          els.btnDownloadPng.disabled = true;
+          els.btnDownloadJpg.disabled = true;
+          els.btnDownloadSvg.disabled = true;
+          showToast('Message is too long to encode in a QR code.', 'error');
+        }
+      }
+
+      function applyState(state) {
+        els.toEmail.value = state.toEmail;
+        els.ccEmail.value = state.ccEmail;
+        els.bccEmail.value = state.bccEmail;
+        els.subject.value = state.subject;
+        els.body.value = state.body;
+        els.qrSize.value = state.qrSize;
+        els.fgColor.value = state.fgColor;
+        els.fgColorHex.value = state.fgColor.toUpperCase();
+        els.bgColor.value = state.bgColor;
+        els.bgColorHex.value = state.bgColor.toUpperCase();
+        els.cardHeadline.value = state.cardHeadline;
+        updateApp();
+      }
+
+      function getSafeFilename(ext) {
+        const localPart = (els.toEmail.value.trim().split('@')[0] || 'email')
+          .replace(/[^a-zA-Z0-9_-]/g, '_')
+          .slice(0, 32);
+        return `email-qr-${localPart}.${ext}`;
+      }
+
+      function triggerDownload(url, filename) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+
+      // Download handlers
+      els.btnDownloadPng.addEventListener('click', () => {
+        if (!currentQrInstance) return;
+        const size = parseInt(els.qrSize.value, 10) || 512;
+        const offscreen = document.createElement('canvas');
+        renderQrToCanvas(currentQrInstance, offscreen, size, els.fgColor.value, els.bgColor.value);
+        triggerDownload(offscreen.toDataURL('image/png'), getSafeFilename('png'));
+        showToast('PNG downloaded!', 'success');
+      });
+
+      els.btnDownloadJpg.addEventListener('click', () => {
+        if (!currentQrInstance) return;
+        const size = parseInt(els.qrSize.value, 10) || 512;
+        const offscreen = document.createElement('canvas');
+        renderQrToCanvas(currentQrInstance, offscreen, size, els.fgColor.value, els.bgColor.value);
+        triggerDownload(offscreen.toDataURL('image/jpeg', 0.95), getSafeFilename('jpg'));
+        showToast('JPG downloaded!', 'success');
+      });
+
+      els.btnDownloadSvg.addEventListener('click', () => {
+        if (!currentQrInstance) return;
+        const size = parseInt(els.qrSize.value, 10) || 512;
+        const svgStr = generateSvgString(currentQrInstance, size, els.fgColor.value, els.bgColor.value);
+        const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        triggerDownload(url, getSafeFilename('svg'));
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('SVG downloaded!', 'success');
+      });
+
+      // Print button
+      els.btnPrint.addEventListener('click', () => {
+        if (!isCurrentValid) {
+          showToast('Enter a valid email address before printing.', 'error');
+          return;
+        }
+        window.print();
+      });
+
+      // Copy buttons
+      els.btnCopyEmail.addEventListener('click', () => {
+        copyText(els.toEmail.value.trim(), 'Email address copied!');
+      });
+
+      els.btnCopyMailto.addEventListener('click', () => {
+        copyText(currentMailto, 'mailto: link copied!');
+      });
+
+      // Utility buttons
+      els.btnSample.addEventListener('click', () => {
+        applyState(SAMPLE);
+        showToast('Sample email loaded.', 'info');
+      });
+
+      els.btnClear.addEventListener('click', () => {
+        els.toEmail.value = '';
+        els.ccEmail.value = '';
+        els.bccEmail.value = '';
+        els.subject.value = '';
+        els.body.value = '';
+        updateApp();
+        els.toEmail.focus();
+        showToast('Email fields cleared.', 'info');
+      });
+
+      els.btnReset.addEventListener('click', () => {
+        applyState(DEFAULTS);
+        showToast('Reset to defaults.', 'info');
+      });
+
+      // Sync color pickers & hex inputs
+      els.fgColor.addEventListener('input', () => {
+        els.fgColorHex.value = els.fgColor.value.toUpperCase();
+        updateApp();
+      });
+      els.fgColorHex.addEventListener('input', () => {
+        if (/^#[0-9a-fA-F]{6}$/.test(els.fgColorHex.value.trim())) {
+          els.fgColor.value = els.fgColorHex.value.trim();
+          updateApp();
+        }
+      });
+
+      els.bgColor.addEventListener('input', () => {
+        els.bgColorHex.value = els.bgColor.value.toUpperCase();
+        updateApp();
+      });
+      els.bgColorHex.addEventListener('input', () => {
+        if (/^#[0-9a-fA-F]{6}$/.test(els.bgColorHex.value.trim())) {
+          els.bgColor.value = els.bgColorHex.value.trim();
+          updateApp();
+        }
+      });
+
+      // Live updates on all form fields
+      [els.toEmail, els.ccEmail, els.bccEmail, els.subject, els.body, els.qrSize, els.cardHeadline].forEach(el => {
+        el.addEventListener('input', updateApp);
+      });
+
+      // Initialize
+      updateApp();
+    })();
+  </script>
+</body>
+</html>
